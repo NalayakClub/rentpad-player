@@ -1148,7 +1148,9 @@ static const DisconnectAction disconnect_action_default = DisconnectAction::Ask;
 DisconnectAction Settings::GetDisconnectAction()
 {
 	auto v = settings.value("settings/disconnect_action", disconnect_action_values[disconnect_action_default]).toString();
-	return disconnect_action_values.key(v, disconnect_action_default);
+	// The PS5 belongs to a host, so a player's app never puts it to sleep.
+	auto action = disconnect_action_values.key(v, disconnect_action_default);
+	return action == DisconnectAction::AlwaysSleep ? DisconnectAction::Ask : action;
 }
 
 void Settings::SetDisconnectAction(DisconnectAction action)
@@ -1166,7 +1168,8 @@ static const SuspendAction suspend_action_default = SuspendAction::Nothing;
 SuspendAction Settings::GetSuspendAction()
 {
 	auto v = settings.value("settings/suspend_action", suspend_action_values[suspend_action_default]).toString();
-	return suspend_action_values.key(v, suspend_action_default);
+	Q_UNUSED(v);
+	return SuspendAction::Nothing; // see GetDisconnectAction
 }
 
 void Settings::SetSuspendAction(SuspendAction action)

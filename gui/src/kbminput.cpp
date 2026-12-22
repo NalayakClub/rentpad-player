@@ -192,6 +192,12 @@ bool SaveProfileValue(const QString &section, const QString &key, const QString 
 	return true;
 }
 
+bool ResetProfile()
+{
+	const QString path = ProfilePath();
+	return !QFile::exists(path) || QFile::remove(path);
+}
+
 #ifdef Q_OS_WIN
 
 bool RawMouseRegister(WId window)

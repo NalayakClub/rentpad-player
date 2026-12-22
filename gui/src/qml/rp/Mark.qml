@@ -1,0 +1,26 @@
+import QtQuick
+import QtQuick.Shapes
+
+// The rounded play triangle from the RentPad logo.
+Item {
+    id: mark
+    property color tint: "white"
+    property bool hollow: false
+    Shape {
+        width: 40
+        height: 40
+        scale: mark.width / 40
+        transformOrigin: Item.TopLeft
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            strokeColor: mark.tint
+            strokeWidth: mark.hollow ? 3 : 6
+            fillColor: mark.hollow ? "transparent" : mark.tint
+            joinStyle: ShapePath.RoundJoin
+            startX: 11; startY: 7
+            PathLine { x: 11; y: 33 }
+            PathLine { x: 32; y: 20 }
+            PathLine { x: 11; y: 7 }
+        }
+    }
+}

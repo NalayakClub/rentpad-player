@@ -66,6 +66,7 @@ class QmlMainWindow : public QWindow
     Q_PROPERTY(bool directStream READ directStream NOTIFY directStreamChanged)
     Q_PROPERTY(int runtimeRendererBackend READ runtimeRendererBackend CONSTANT)
     Q_PROPERTY(double queueDepthAverage READ queueDepthAverage NOTIFY queueDepthAverageChanged)
+    Q_PROPERTY(bool mouseCaptured READ mouseCaptured NOTIFY mouseCapturedChanged)
     Q_PROPERTY(double pendingFrameAge READ pendingFrameAge NOTIFY pendingFrameAgeChanged)
 
 public:
@@ -113,6 +114,7 @@ public:
     void increaseDroppedFrames();
 
     bool directStream() const;
+    bool mouseCaptured() const { return kbm_capture; }
     int runtimeRendererBackend() const { return static_cast<int>(render_backend); }
     bool loadingTransitionComplete() const { return loading_transition_complete.loadAcquire() != 0; }
 
@@ -177,6 +179,7 @@ signals:
     void zoomFactorChanged();
     void videoPresetChanged();
     void menuRequested();
+    void mouseCapturedChanged();
     void directStreamChanged();
     void queueDepthAverageChanged();
     void pendingFrameAgeChanged();

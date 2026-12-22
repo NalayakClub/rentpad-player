@@ -7,7 +7,7 @@ if(APPLE)
 	enable_language(OBJCXX)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Concurrent Svg Qml Quick Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Concurrent Network Svg Qml Quick Widgets)
 if(Qt6_VERSION VERSION_GREATER_EQUAL "6.10.0")
 	find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 endif()
@@ -58,6 +58,8 @@ set(SOURCE_FILES
 	src/kbmprofile.cpp
 	include/kbminput.h
 	src/kbminput.cpp
+	include/rentpad.h
+	src/rentpad.cpp
 	)
 set(RESOURCE_FILES "")
 
@@ -65,10 +67,10 @@ if(APPLE)
 	list(APPEND RESOURCE_FILES "chiaking.icns")
 elseif(WIN32)
 	configure_file(
-		${CMAKE_CURRENT_SOURCE_DIR}/chiaking.rc.in
-		${CMAKE_CURRENT_SOURCE_DIR}/chiaking.rc
+		${CMAKE_CURRENT_SOURCE_DIR}/rentpad.rc.in
+		${CMAKE_CURRENT_SOURCE_DIR}/rentpad.rc
 		@ONLY)
-	list(APPEND RESOURCE_FILES "chiaking.rc")
+	list(APPEND RESOURCE_FILES "rentpad.rc")
 endif()
 
 if(CHIAKI_ENABLE_STEAMDECK_NATIVE AND LINUX)
@@ -97,6 +99,8 @@ add_executable(chiaki WIN32
 		${SOURCE_FILES}
 )
 target_include_directories(chiaki PRIVATE include)
+target_compile_definitions(chiaki PRIVATE RENTPAD_VERSION="${RENTPAD_VERSION}")
+set_target_properties(chiaki PROPERTIES OUTPUT_NAME "RentPadPlayer")
 
 add_library(placebo-libav-impl src/libav_impl.c)
 target_link_libraries(placebo-libav-impl PkgConfig::LIBPLACEBO FFMPEG::avcodec FFMPEG::avutil FFMPEG::avformat)
@@ -108,7 +112,7 @@ if(CHIAKI_ENABLE_CLI)
 	target_link_libraries(chiaki chiaki-cli-lib)
 endif()
 
-target_link_libraries(chiaki Qt::Core Qt::Gui Qt::GuiPrivate Qt::Concurrent Qt::Svg Qt::Qml Qt::Quick Qt::Widgets)
+target_link_libraries(chiaki Qt::Core Qt::Gui Qt::GuiPrivate Qt::Concurrent Qt::Network Qt::Svg Qt::Qml Qt::Quick Qt::Widgets)
 if (${Qt6DBus_FOUND} AND NOT WIN32)
 	target_link_libraries(chiaki Qt::DBus)
 if (NOT APPLE)

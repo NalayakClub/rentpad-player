@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
+
+// RentPad Player additions: the rentpad:// booking link, the session clock,
+// the PlayStation sign-in helper and the editable keyboard + mouse controls.
+
+#ifndef RENTPAD_H
+#define RENTPAD_H
+
+#include <QObject>
+#include <QString>
+#include <QTimer>
+#include <QUrl>
+#include <QVariantList>
+
+class QLocalServer;
+
+namespace rentpad
+{
+
+struct Booking
+{
+	QString id;
+	QString game;
+	QString host;
+	qint64 start_ms = 0;
+	qint64 end_ms = 0;
+	qint64 server_now_ms = 0; // RentPad's clock when the link was made, 0 if missing
+};
+
+// Accepts only rentpad://play links with sane values. Anything else returns false.
+bool ParseLink(const QString &link, Booking *out);
+
+// Hands the link to a RentPad Player that is already open. Returns true if one took it.
+bool SendToRunning(const QString &link);
+
+} // namespace rentpad
+
+class RentPad : public QObject
+{
+	Q_OBJECT
+	Q_PROPERTY(bool hasBooking READ HasBooking NOTIFY bookingChanged)
+	Q_PROPERTY(QString bookingId READ BookingId NOTIFY bookingChanged)
+	Q_PROPERTY(QString game READ Game NOTIFY bookingChanged)
+	Q_PROPERTY(QString host READ Host NOTIFY bookingChanged)
+	Q_PROPERTY(QString timeRange READ TimeRange NOTIFY bookingChanged)
+	Q_PROPERTY(QString phase READ Phase NOTIFY tick)
+	Q_PROPERTY(int secondsToStart READ SecondsToStart NOTIFY tick)
+	Q_PROPERTY(int secondsLeft READ SecondsLeft NOTIFY tick)
+	Q_PROPERTY(double progress READ Progress NOTIFY tick)
+	Q_PROPERTY(bool waitingForSignIn READ WaitingForSignIn NOTIFY waitingForSignInChanged)
+	Q_PROPERTY(QVariantList keys READ Keys NOTIFY keysChanged)
+	Q_PROPERTY(double sensitivity READ Sensitivity WRITE SetSensitivity NOTIFY keysChanged)
+	Q_PROPERTY(bool invertY READ InvertY WRITE SetInvertY NOTIFY keysChanged)
+	Q_PROPERTY(bool reduceMotion READ ReduceMotion WRITE SetReduceMotion NOTIFY reduceMotionChanged)
+	Q_PROPERTY(QString version READ Version CONSTANT)
+
+public:
+	explicit RentPad(QObject *parent = nullptr);
+
+	// The one instance the window, the engine and main() share.
+	static RentPad *Instance();
+	void ListenForLinks();
+
+	bool HasBooking() const { return !booking.id.isEmpty(); }
+	QString BookingId() const { return booking.id; }
+	QString Game() const { return booking.game; }
+	QString Host() const { return booking.host; }
+	QString TimeRange() const;
+	QString Phase() const;
+	int SecondsToStart() const;
+	int SecondsLeft() const;
+	double Progress() const;
+	bool WaitingForSignIn() const { return clipboard_timer.isActive(); }
+
+	QVariantList Keys() const;
+	double Sensitivity() const;
+	void SetSensitivity(double value);
+	bool InvertY() const;
+	void SetInvertY(bool value);
+	bool ReduceMotion() const;
+	void SetReduceMotion(bool value);
+	QString Version() const;
+
+	Q_INVOKABLE bool openLink(const QString &link);
+	Q_INVOKABLE void clearBooking();
+	Q_INVOKABLE void openSessionRoom() const;
+	Q_INVOKABLE void openSite(const QString &path) const;
+
+	// Watches the clipboard for Sony's finished sign-in address, only while the
+	// sign-in screen is waiting for it.
+	Q_INVOKABLE void waitForSignIn(const QString &redirect_prefix);
+	Q_INVOKABLE void stopWaitingForSignIn();
+	Q_INVOKABLE QString clipboardText() const;
+
+	// Returns an empty string, or why the key can't be used.
+	Q_INVOKABLE QString bindKey(const QString &action, int key);
+	Q_INVOKABLE QString bindMouse(const QString &action, int button);
+	Q_INVOKABLE void resetKeys();
+
+signals:
+	void bookingChanged();
+	void tick();
+	void minutesLeft(int minutes); // 10, 5 and 1
+	void timeUp();
+	void waitingForSignInChanged();
+	void signInAddressFound(const QString &address);
+	void keysChanged();
+	void reduceMotionChanged();
+	void linkReceived();
+
+private:
+	qint64 Now() const;
+	void OnSecond();
+	void CheckClipboard();
+	QString Bind(const QString &action, const QString &input);
+
+	rentpad::Booking booking;
+	qint64 clock_skew_ms = 0;
+	int last_seconds_left = -1;
+	QTimer second_timer;
+	QTimer clipboard_timer;
+	QString redirect_prefix;
+	QLocalServer *server = nullptr;
+};
+
+#endif // RENTPAD_H

@@ -41,6 +41,9 @@ Profile LoadProfile(QString *error);
 // Changes one value in the profile file, keeping comments.
 bool SaveProfileValue(const QString &section, const QString &key, const QString &value, QString *error);
 
+// Puts the default keys back.
+bool ResetProfile();
+
 #ifdef Q_OS_WIN
 // Windows raw input: relative mouse counts, unaffected by pointer acceleration.
 bool RawMouseRegister(WId window);

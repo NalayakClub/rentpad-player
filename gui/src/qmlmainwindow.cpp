@@ -5,6 +5,7 @@
 #include "chiaki/time.h"
 #include "streamsession.h"
 #include "kbminput.h"
+#include "rentpad.h"
 
 #include <qpa/qplatformnativeinterface.h>
 
@@ -2422,7 +2423,7 @@ static QString shader_cache_path()
 
 static const char *render_params_path()
 {
-    static QString path = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + "/Chiaki/pl_render_params.conf";
+    static QString path = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + "/RentPad/pl_render_params.conf";
     return qPrintable(path);
 }
 
@@ -2886,9 +2887,9 @@ void QmlMainWindow::setSettings(Settings *new_settings)
     QString profile = settings->GetCurrentProfile();
     qCCritical(chiakiGui) << "Current Profile: " << profile;
     if(profile.isEmpty())
-        QGuiApplication::setApplicationDisplayName("chiaki-ng");
+        QGuiApplication::setApplicationDisplayName("RentPad Player");
     else
-        QGuiApplication::setApplicationDisplayName(QString("chiaki-ng:%1").arg(profile));
+        QGuiApplication::setApplicationDisplayName(QString("RentPad Player:%1").arg(profile));
     this->setTitle(QGuiApplication::applicationDisplayName());
 }
 
@@ -2915,8 +2916,19 @@ void QmlMainWindow::show()
         QMetaObject::invokeMethod(quick_item, "showRendererFallbackDialog",
                                   Q_ARG(QVariant, QVariant::fromValue(reason)));
     }
-    auto screen_size = QGuiApplication::primaryScreen()->availableSize();
-    resize(screen_size);
+    const QRect screen_area = QGuiApplication::primaryScreen()->availableGeometry();
+    QRect first_run(QPoint(), QSize(1240, 780).boundedTo(screen_area.size() * 0.92));
+    first_run.moveCenter(screen_area.center());
+    setMinimumSize(QSize(900, 600).boundedTo(first_run.size()));
+    setTitle(QGuiApplication::applicationDisplayName());
+
+    // A second click on Play in the browser lands here, so come to the front
+    connect(RentPad::Instance(), &RentPad::linkReceived, this, [this]() {
+        if (windowStates() & Qt::WindowMinimized)
+            setWindowStates(windowStates() & ~Qt::WindowMinimized);
+        raise();
+        requestActivate();
+    });
 
     if (qEnvironmentVariable("XDG_CURRENT_DESKTOP") == "gamescope")
         fullscreenTime();
@@ -2927,8 +2939,10 @@ void QmlMainWindow::show()
             setGeometry(settings->GetGeometry());
             showNormal();
         }
-        else
-            showMaximized();
+        else {
+            setGeometry(first_run);
+            showNormal();
+        }
         setWindowAdjustable(true);
     }
 }
@@ -4959,7 +4973,7 @@ void QmlMainWindow::init(Settings *settings, bool exit_app_on_stream_exit)
             // The last launch closed before Vulkan showed a frame, which is how a crash inside the
             // Vulkan driver or a third-party Vulkan layer looks; keep OpenGL until switched back
             settings->SetRenderBackend(RenderBackend::OpenGL);
-            fallbackToOpenGL(tr("chiaki-ng closed while starting Vulkan last time, so it now uses OpenGL. "
+            fallbackToOpenGL(tr("RentPad Player closed while starting Vulkan last time, so it now uses OpenGL. "
                                 "You can switch back under Settings > Video > Renderer Backend."));
             goto renderer_backend_ready;
         }
@@ -6013,7 +6027,7 @@ void QmlMainWindow::createSwapchain()
             if (surface_renderable && failures >= 60 && failure_duration_us >= 3000000) {
                 handleVulkanRendererFallback(
                     tr("Vulkan renderer stalled"),
-                    tr("The Vulkan surface could not recover. Chiaki-ng will relaunch with OpenGL for this run only."),
+                    tr("The Vulkan surface could not recover. RentPad Player will relaunch with OpenGL for this run only."),
                     tr("Vulkan surface creation failed repeatedly while the window was visible. OpenGL is being used for this launch only."));
             } else {
                 swapchain_recreate_pending.storeRelease(1);
@@ -6411,7 +6425,7 @@ void QmlMainWindow::handleVulkanDeviceLost(const QString &reason)
 {
     handleVulkanRendererFallback(
         tr("Vulkan device lost"),
-        tr("The Vulkan renderer stopped responding. Chiaki-ng will relaunch with OpenGL for this run only.\n\nReason: %1").arg(reason),
+        tr("The Vulkan renderer stopped responding. RentPad Player will relaunch with OpenGL for this run only.\n\nReason: %1").arg(reason),
         tr("Vulkan device was lost. OpenGL is being used for this launch only. Reason: %1").arg(reason));
 }
 
@@ -7020,7 +7034,7 @@ void QmlMainWindow::render()
             if (surface_renderable && failures >= 60 && failure_duration_us >= 3000000) {
                 handleVulkanRendererFallback(
                     tr("Vulkan renderer stalled"),
-                    tr("The Vulkan swapchain could not recover. Chiaki-ng will relaunch with OpenGL for this run only."),
+                    tr("The Vulkan swapchain could not recover. RentPad Player will relaunch with OpenGL for this run only."),
                     tr("Vulkan swapchain failed repeatedly while the window was visible. OpenGL is being used for this launch only."));
             } else {
                 swapchain_recreate_pending.storeRelease(1);
@@ -7851,6 +7865,11 @@ bool QmlMainWindow::handleKbmShortcut(QKeyEvent *event)
     if (!session || grab_input || event->isAutoRepeat())
         return false;
     switch (event->key()) {
+    case Qt::Key_F1:
+        // Opens the in-game menu, also while the mouse is captured
+        setKbmCapture(false);
+        emit menuRequested();
+        return true;
     case Qt::Key_F8:
         setKbmCapture(!kbm_capture);
         return true;
@@ -7883,6 +7902,7 @@ void QmlMainWindow::setKbmCapture(bool capture)
     }
 
     kbm_capture = true;
+    emit mouseCapturedChanged();
     session->SetKbmActive(true);
     setCursor(Qt::BlankCursor);
 #ifdef Q_OS_WIN
@@ -7897,6 +7917,7 @@ void QmlMainWindow::releaseKbmCaptureLocal()
     if (!kbm_capture)
         return;
     kbm_capture = false;
+    emit mouseCapturedChanged();
 #ifdef Q_OS_WIN
     kbm::RawMouseUnregister();
     kbm::ReleaseCursorClip();

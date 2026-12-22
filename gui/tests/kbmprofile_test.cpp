@@ -27,16 +27,16 @@ static void TestDefaultProfileParses()
 	CHECK(std::fabs(p.aim.sensitivity - 0.12) < 1e-9);
 	CHECK(!p.bindings.empty());
 
-	bool found_r2_mouse = false, found_r3_c = false;
+	bool found_r2_mouse = false, found_cross_space = false;
 	for(const auto &b : p.bindings)
 	{
 		if(b.action == Action::R2 && b.input == "MouseLeft")
 			found_r2_mouse = true;
-		if(b.action == Action::R3 && b.input == "C")
-			found_r3_c = true;
+		if(b.action == Action::Cross && b.input == "Space")
+			found_cross_space = true;
 	}
 	CHECK(found_r2_mouse);
-	CHECK(found_r3_c);
+	CHECK(found_cross_space);
 }
 
 static void TestProfileWarningsAndClamping()
