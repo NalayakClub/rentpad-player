@@ -50,8 +50,7 @@ Page {
     }
     Setting { name: "Advanced"; about: "Codecs, bitrate, controller mapping and more, from the engine underneath"; Btn { size: 15; text: "Open"; onClicked: root.showSettingsDialog() } }
     Setting {
-        name: "RentPad Player " + RentPad.version
-        about: "Free software under the AGPL-3.0 licence, built on chiaki-ng by Street Pea and Chiaki by Florian Märkl. Keyboard and mouse aiming, and sign-in improvements, come from their contributors. Barlow typeface by Jeremy Tribby, OFL. Not made, approved or supported by Sony. PlayStation and PS5 are trademarks of Sony Interactive Entertainment."
-        Btn { size: 15; text: "Source code"; onClicked: Qt.openUrlExternally("https://github.com/NalayakClub/rentpad-player") }
+        name: "Credits"
+        about: "RentPad Player " + RentPad.version + ", © 2026 RentPad and the chiaki-ng contributors. Built on chiaki-ng by Street Pea and Chiaki by Florian Märkl. Keyboard and mouse aiming, and sign-in improvements, come from their contributors. Barlow typeface by Jeremy Tribby, OFL. Free software under the AGPL-3.0 licence, with no warranty. The licence is in the app’s LICENSES folder. Not made, approved or supported by Sony. PlayStation and PS5 are trademarks of Sony Interactive Entertainment."
     }
 }

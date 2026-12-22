@@ -141,7 +141,7 @@ FocusScope {
                         action: home.searching ? "Look again" : ""
                         onAct: Chiaki.refreshPsnToken()
                     }
-                    Check { ok: Chiaki.controllers.length > 0 || Chiaki.settings.keyboardEnabled; label: Chiaki.controllers.length ? (Chiaki.controllers[0].name || "Controller") + " connected" : "Keyboard and mouse ready"; action: Chiaki.controllers.length ? "" : "See the keys"; onAct: root.showControls() }
+                    Check { ok: Chiaki.controllers.length > 0 || Chiaki.settings.keyboardEnabled; label: Chiaki.controllers.length ? (Chiaki.controllers[0].name || "Controller") + " connected" : "Keyboard and mouse ready. A DualSense feels best"; action: Chiaki.controllers.length ? "" : "See the keys"; onAct: root.showControls() }
                     Check {
                         readonly property string verdict: RentPad.check.verdict
                         ok: verdict === "good" || verdict === "warn"
