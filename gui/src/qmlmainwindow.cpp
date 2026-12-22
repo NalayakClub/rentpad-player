@@ -5489,7 +5489,7 @@ void QmlMainWindow::scheduleUpdate(bool force, UpdateRequestReason reason)
         if (!menu_frame_timer->isActive()) {
             const qint64 interval_us = (windowStates() & Qt::WindowMinimized) ? 100000 : 16667;
             const qint64 since_us = static_cast<qint64>(chiaki_time_now_monotonic_us()) - last_update_us;
-            menu_frame_timer->start(static_cast<int>(qBound<qint64>(0, (interval_us - since_us) / 1000, 100)));
+            menu_frame_timer->start(static_cast<int>(qBound(qint64(0), (interval_us - since_us) / 1000, qint64(100))));
         }
         return;
     }
