@@ -964,6 +964,7 @@ void StreamSession::HandleMouseMoveEvent(QMouseEvent *event, qreal width, qreal 
 
 void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 {
+	EnsureKbmActive();
 	if(kbm_active)
 	{
 		if(event->isAutoRepeat())
@@ -1065,6 +1066,12 @@ void StreamSession::KbmLoadProfile()
 	CHIAKI_LOGI(GetChiakiLog(), "KBM profile loaded from %s (%d inputs bound)", path.constData(), static_cast<int>(kbm_bindings.size()));
 }
 
+void StreamSession::ReloadKbm()
+{
+	SetKbmActive(false);
+	KbmLoadProfile();
+}
+
 void StreamSession::SetKbmActive(bool active)
 {
 	if(active == kbm_active)
@@ -1096,7 +1103,7 @@ void StreamSession::SetKbmActive(bool active)
 	else
 		kbm_timer->stop();
 
-	CHIAKI_LOGI(GetChiakiLog(), active ? "KBM mode on (mouse captured)" : "KBM mode off");
+	CHIAKI_LOGI(GetChiakiLog(), active ? "KBM mode on" : "KBM mode off");
 	KbmRecompute();
 }
 

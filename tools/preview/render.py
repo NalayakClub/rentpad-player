@@ -51,6 +51,8 @@ shots = {
     "game-start": ("Game", [("set", "rentpad", LIVE)] + playing, [], 1),
     "game-warning": ("Game", [("set", "rentpad", {**LIVE, "secondsLeft": 299})] + playing, [("send", "rentpad", "minutesLeft", [5])], 1),
     "game-menu": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "window", "menuRequested", [])], 1),
+    "game-controls": ("Game", [("set", "rentpad", LIVE)] + playing, [("item", "openControls")], 1),
+    "game-hint": ("Game", [("set", "rentpad", {**LIVE, "mouseLook": False})] + playing, [], 1),
     "game-leave": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "chiaki", "sessionStopDialogRequested", [])], 1),
     "game-problem": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "chiaki", "sessionError", ["Session stopped", "The PS5 closed the connection."]), ("set", "chiaki", {"session": None})], 0),
     "ended": ("Ended", [("set", "rentpad", {**LIVE, "phase": "over", "secondsLeft": 0})], [], 0),

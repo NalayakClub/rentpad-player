@@ -50,7 +50,11 @@ Item {
         () => { check("keys go to the game, not the menus", Chiaki.window.grabs, 0);
                 Chiaki.window.menuRequested(); },
         () => { check("the menu takes the keys", Chiaki.window.grabs, 1);
+                page().openControls(); },
+        () => { check("the menu opens the controls", page().controlsOpen + " " + page().menuOpen + " " + Chiaki.window.grabs, "true false 1");
                 Chiaki.window.menuRequested(); },
+        () => { check("closing them goes back to the game", page().controlsOpen + " " + Chiaki.window.grabs, "false 0");
+                Chiaki.window.menuRequested(); Chiaki.window.menuRequested(); },
         () => { check("closing the menu gives them back", Chiaki.window.grabs, 0);
                 RentPad.phase = "over"; RentPad.secondsLeft = 0; RentPad.timeUp(); },
         () => { check("time up stops the stream without sleep", called("stop false"), 1);

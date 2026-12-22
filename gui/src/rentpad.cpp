@@ -330,6 +330,10 @@ static const ActionLabel action_labels[] = {
 	{ "ls_right", "Move right", "Move" },
 	{ "l3", "Sprint (L3)", "Move" },
 	{ "walk", "Walk slowly", "Move" },
+	{ "rs_up", "Look up", "Look" },
+	{ "rs_down", "Look down", "Look" },
+	{ "rs_left", "Look left", "Look" },
+	{ "rs_right", "Look right", "Look" },
 	{ "r2", "R2", "Triggers" },
 	{ "l2", "L2", "Triggers" },
 	{ "r1", "R1", "Triggers" },
@@ -490,6 +494,18 @@ bool RentPad::InvertY() const
 void RentPad::SetInvertY(bool value)
 {
 	kbm::SaveProfileValue(QStringLiteral("mouse"), QStringLiteral("invert_y"),
+			value ? QStringLiteral("true") : QStringLiteral("false"), nullptr);
+	emit keysChanged();
+}
+
+bool RentPad::MouseLook() const
+{
+	return kbm::LoadProfile(nullptr).click_to_capture;
+}
+
+void RentPad::SetMouseLook(bool value)
+{
+	kbm::SaveProfileValue(QStringLiteral("general"), QStringLiteral("click_to_capture"),
 			value ? QStringLiteral("true") : QStringLiteral("false"), nullptr);
 	emit keysChanged();
 }

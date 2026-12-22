@@ -9,9 +9,13 @@ Page {
     property string note
     title: "Controls"
     intro: "Play with your keyboard and mouse, or plug in a controller and just start. Click any row, then press the key or mouse button you want."
-    onBack: root.closeDialog()
+    property bool inGame: false
+    signal finished()
+    Keys.onPressed: (e) => { if (inGame && e.key === Qt.Key_F1) { e.accepted = true; finished(); } }
+    onBack: inGame ? finished() : root.closeDialog()
 
     function begin(action) { note = ""; listening = action; catcher.forceActiveFocus(); }
+    function keyFor(action) { const k = RentPad.keys.find((e) => e.action === action); return k && k.inputs.length ? k.inputs[0] : "–"; }
     function done(result) { note = result; listening = ""; }
 
     Item {
@@ -27,10 +31,11 @@ Page {
     }
     Txt { width: parent.width; visible: page.note !== ""; color: Theme.amber; text: page.note }
     Setting { name: "Aim speed"; about: "F9 and F10 change it while you play"; Slide { width: 260; label: "Aim speed"; from: 0.02; to: 0.4; step: 0.01; value: RentPad.sensitivity; onMoved: (v) => RentPad.sensitivity = v } }
+    Setting { name: "Look around with the mouse"; about: RentPad.mouseLook ? "Click the game to start, F8 gives the pointer back" : "The pointer stays on screen. Look with " + ["rs_up", "rs_left", "rs_down", "rs_right"].map(page.keyFor).join(" ") + ", or press F8 for the mouse"; Switch { label: "Look around with the mouse"; checked: RentPad.mouseLook; onToggled: (v) => RentPad.mouseLook = v } }
     Setting { name: "Flip up and down"; about: "Push the mouse forward to look down"; Switch { label: "Flip up and down"; checked: RentPad.invertY; onToggled: (v) => RentPad.invertY = v } }
 
     Repeater {
-        model: ["Move", "Triggers", "Buttons", "D-pad"]
+        model: ["Move", "Look", "Triggers", "Buttons", "D-pad"]
         Column {
             id: group
             required property string modelData
@@ -38,7 +43,7 @@ Page {
             width: parent.width
             spacing: 10
             topPadding: 14
-            Txt { heading: true; font.pixelSize: 30; text: group.modelData === "Triggers" ? "Shoulders and triggers" : group.modelData }
+            Txt { heading: true; font.pixelSize: 30; text: ({ Triggers: "Shoulders and triggers", Look: "Look with the keyboard" })[group.modelData] || group.modelData }
             Grid {
                 width: parent.width
                 columns: width > 700 ? 2 : 1

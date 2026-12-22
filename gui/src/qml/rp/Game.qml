@@ -13,16 +13,17 @@ FocusScope {
     property string problemText
     property bool menuOpen: false
     property bool leaving: false
+    property bool controlsOpen: false
     property bool askPin: false
     property int warned: 0
     // With the OpenGL fallback the video can't be drawn under a menu, so it gets its own window
     readonly property bool ownWindow: Chiaki.window.runtimeRendererBackend === 1
     readonly property bool blocked: Chiaki.session ? Chiaki.session.cantDisplay && Chiaki.window.hasVideo : false
     readonly property bool playing: !loading && !problem
-    readonly property bool takesInput: menuOpen || askPin || blocked || problem !== ""
+    readonly property bool takesInput: menuOpen || controlsOpen || askPin || blocked || problem !== ""
     readonly property bool lastMinute: RentPad.phase === "live" && RentPad.secondsLeft <= 60
-    readonly property bool clockShown: playing && RentPad.hasBooking && !menuOpen && (intro.running || warnTimer.running || lastMinute)
-    readonly property bool hintShown: playing && !menuOpen && !blocked && !Chiaki.window.mouseCaptured && Chiaki.settings.keyboardEnabled && hint.running
+    readonly property bool clockShown: playing && RentPad.hasBooking && !menuOpen && !controlsOpen && (intro.running || warnTimer.running || lastMinute)
+    readonly property bool hintShown: playing && !menuOpen && !controlsOpen && !blocked && !Chiaki.window.mouseCaptured && Chiaki.settings.keyboardEnabled && hint.running
 
     onTakesInputChanged: {
         if (takesInput)
@@ -44,6 +45,8 @@ FocusScope {
         menuOpen = true;
     }
     function closeMenu() { menuOpen = false; leaving = false; }
+    function openControls() { controlsOpen = true; closeMenu(); }
+    function closeControls() { controlsOpen = false; hint.restart(); }
     function start() {
         Chiaki.window.keepVideo = true;
         problem = "";
@@ -76,13 +79,14 @@ FocusScope {
         }
         function onSessionError(title, text) {
             game.closeMenu();
+            game.controlsOpen = false;
             game.askPin = false;
             game.problem = title;
             game.problemText = text;
         }
-        function onSessionPinDialogRequested() { game.closeMenu(); game.askPin = true; }
+        function onSessionPinDialogRequested() { game.closeMenu(); game.controlsOpen = false; game.askPin = true; }
         // Closing the window while playing asks first
-        function onSessionStopDialogRequested() { game.openMenu(true); }
+        function onSessionStopDialogRequested() { game.controlsOpen = false; game.openMenu(true); }
     }
     Connections {
         target: Chiaki.window
@@ -95,7 +99,7 @@ FocusScope {
                 game.refreshLoading();
             }
         }
-        function onMenuRequested() { game.menuOpen ? game.closeMenu() : game.openMenu(false); }
+        function onMenuRequested() { game.controlsOpen ? game.closeControls() : game.menuOpen ? game.closeMenu() : game.openMenu(false); }
         function onMouseCapturedChanged() { if (!Chiaki.window.mouseCaptured) hint.restart(); }
     }
     Connections {
@@ -164,11 +168,11 @@ FocusScope {
         Row {
             height: parent.height
             spacing: 10
-            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; wrapMode: Text.NoWrap; text: "Click to aim with the mouse" }
+            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; wrapMode: Text.NoWrap; visible: RentPad.mouseLook; text: "Click to look with the mouse" }
             KeyCap { anchors.verticalCenter: parent.verticalCenter; text: "F8" }
-            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; color: Theme.muted; wrapMode: Text.NoWrap; text: "frees it" }
+            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; color: Theme.muted; wrapMode: Text.NoWrap; text: RentPad.mouseLook ? "gives the pointer back" : "looks with the mouse" }
             KeyCap { anchors.verticalCenter: parent.verticalCenter; text: "F1" }
-            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; color: Theme.muted; wrapMode: Text.NoWrap; text: "opens the menu" }
+            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; color: Theme.muted; wrapMode: Text.NoWrap; text: "menu and keys" }
         }
     }
     ClockPill { visible: game.clockShown && !game.ownWindow; anchors { top: parent.top; topMargin: 22; horizontalCenter: parent.horizontalCenter } }
@@ -206,8 +210,11 @@ FocusScope {
             Behavior on x { NumberAnimation { duration: Theme.medium; easing.type: Easing.OutCubic } }
             onClosed: game.closeMenu()
             onLeaveChosen: { game.closeMenu(); Chiaki.stopSession(false); }
+            onControlsChosen: game.openControls()
         }
     }
+    Component { id: controlsPage; Controls { inGame: true; focus: true; onFinished: game.closeControls() } }
+    Loader { anchors.fill: parent; focus: active; active: game.controlsOpen && !game.ownWindow; sourceComponent: controlsPage; onLoaded: item.forceActiveFocus() }
     PinCard {
         id: pin
         anchors.fill: parent
@@ -228,7 +235,13 @@ FocusScope {
         visible: game.ownWindow && game.menuOpen
         x: game.corner.x; y: game.corner.y
         width: 460; height: game.height
-        GameMenu { anchors.fill: parent; leaving: game.leaving; active: game.ownWindow && game.menuOpen; focus: true; onClosed: game.closeMenu(); onLeaveChosen: { game.closeMenu(); Chiaki.stopSession(false); } }
+        GameMenu { anchors.fill: parent; leaving: game.leaving; active: game.ownWindow && game.menuOpen; focus: true; onClosed: game.closeMenu(); onLeaveChosen: { game.closeMenu(); Chiaki.stopSession(false); } onControlsChosen: game.openControls() }
+    }
+    Floating {
+        visible: game.ownWindow && game.controlsOpen
+        x: game.corner.x; y: game.corner.y
+        width: game.width; height: game.height
+        Loader { anchors.fill: parent; focus: true; active: parent.visible; sourceComponent: controlsPage; onLoaded: item.forceActiveFocus() }
     }
     Floating {
         visible: game.ownWindow && game.askPin

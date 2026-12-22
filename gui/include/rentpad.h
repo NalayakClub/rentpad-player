@@ -55,6 +55,7 @@ class RentPad : public QObject
 	Q_PROPERTY(QVariantList keys READ Keys NOTIFY keysChanged)
 	Q_PROPERTY(double sensitivity READ Sensitivity WRITE SetSensitivity NOTIFY keysChanged)
 	Q_PROPERTY(bool invertY READ InvertY WRITE SetInvertY NOTIFY keysChanged)
+	Q_PROPERTY(bool mouseLook READ MouseLook WRITE SetMouseLook NOTIFY keysChanged)
 	Q_PROPERTY(bool reduceMotion READ ReduceMotion WRITE SetReduceMotion NOTIFY reduceMotionChanged)
 	Q_PROPERTY(QString version READ Version CONSTANT)
 
@@ -81,6 +82,9 @@ public:
 	void SetSensitivity(double value);
 	bool InvertY() const;
 	void SetInvertY(bool value);
+	// Off: clicking the game doesn't take the mouse, so the pointer stays on screen
+	bool MouseLook() const;
+	void SetMouseLook(bool value);
 	bool ReduceMotion() const;
 	void SetReduceMotion(bool value);
 	QString Version() const;

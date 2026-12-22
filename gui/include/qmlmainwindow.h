@@ -274,6 +274,7 @@ private:
     bool handleKbmShortcut(QKeyEvent *event);
     void setKbmCapture(bool capture);
     void releaseKbmCaptureLocal();
+    void showFreeCursor();
     void applyKbmCursorClip();
     void handleKbmMouseEvent(QMouseEvent *event);
     bool event(QEvent *event) override;
@@ -448,6 +449,7 @@ private:
     int quick_render_skip_next = 0;
     QAtomicInteger<int> update_pending = 0;
     QTimer *menu_frame_timer = nullptr;
+    QTimer cursor_idle_timer;
     QAtomicInteger<int> schedule_frame_mixer_active = 0;
     double source_frame_interval_ms = 16.6667;
     double stream_configured_frame_interval_ms = 16.6667;

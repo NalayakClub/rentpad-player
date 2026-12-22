@@ -2763,10 +2763,13 @@ void QmlMainWindow::setKeepVideo(bool keep)
 void QmlMainWindow::grabInput()
 {
     setKbmCapture(false);
+    cursor_idle_timer.stop();
     setCursor(Qt::ArrowCursor);
     grab_input++;
-    if (session)
+    if (session) {
+        session->SetKbmActive(false); // a key held now is let go of in the menu
         session->BlockInput(grab_input);
+    }
 }
 
 void QmlMainWindow::releaseInput()
@@ -2774,10 +2777,24 @@ void QmlMainWindow::releaseInput()
     if (!grab_input)
         return;
     grab_input--;
-    if (!grab_input && has_video && settings->GetHideCursor())
-        setCursor(Qt::BlankCursor);
-    if (session)
+    if (!grab_input)
+        showFreeCursor();
+    if (session) {
+        if (!grab_input)
+            session->ReloadKbm();
         session->BlockInput(grab_input);
+    }
+}
+
+// The pointer is there whenever the mouse is free. It only fades out of the way once it has been
+// still for a while, and moving it brings it back.
+void QmlMainWindow::showFreeCursor()
+{
+    if (kbm_capture)
+        return;
+    setCursor(Qt::ArrowCursor);
+    if (has_video && !grab_input && settings->GetHideCursor())
+        cursor_idle_timer.start();
 }
 
 void QmlMainWindow::toggleFullscreen()
@@ -5303,6 +5320,7 @@ renderer_backend_ready:
             schedule_frame_mixer_active.storeRelaxed(configuredFrameMixerEnabledForScheduling() ? 1 : 0);
             if (has_video) {
                 has_video = false;
+                cursor_idle_timer.stop();
                 setCursor(Qt::ArrowCursor);
                 emit hasVideoChanged();
             }
@@ -5360,6 +5378,13 @@ renderer_backend_ready:
     menu_frame_timer->setTimerType(Qt::PreciseTimer);
     connect(menu_frame_timer, &QTimer::timeout, this, [this]() {
         scheduleUpdate(true, UpdateRequestReason::Unknown);
+    });
+
+    cursor_idle_timer.setSingleShot(true);
+    cursor_idle_timer.setInterval(5000);
+    connect(&cursor_idle_timer, &QTimer::timeout, this, [this]() {
+        if (has_video && !grab_input && !kbm_capture)
+            setCursor(Qt::BlankCursor);
     });
 
     connect(quick_render, &QQuickRenderControl::sceneChanged, this, [this]() {
@@ -5931,8 +5956,7 @@ void QmlMainWindow::completeStartupVideoVisibility(quint64 generation)
 
     has_video = true;
     startup_first_real_frame_queued_pending_visibility.storeRelease(0);
-    if (!grab_input && settings->GetHideCursor())
-        setCursor(Qt::BlankCursor);
+    QMetaObject::invokeMethod(this, &QmlMainWindow::showFreeCursor);
     emit hasVideoChanged();
     startup_video_visible_refresh_pending.storeRelease(1);
     armQuickNeedSync("completeStartupVideoVisibility");
@@ -7802,6 +7826,14 @@ bool QmlMainWindow::event(QEvent *event)
                 return true;
             }
             if (event->type() == QEvent::MouseMove)
+                showFreeCursor();
+            if (has_video && !session->KbmClickToCapture() && event->type() != QEvent::MouseMove) {
+                // Playing with the pointer on screen: the buttons still do what Controls says
+                session->EnsureKbmActive();
+                handleKbmMouseEvent(static_cast<QMouseEvent*>(event));
+                return true;
+            }
+            if (event->type() == QEvent::MouseMove)
                 session->HandleMouseMoveEvent(static_cast<QMouseEvent*>(event), width(), height());
             else if (event->type() == QEvent::MouseButtonPress)
                 session->HandleMousePressEvent(static_cast<QMouseEvent*>(event));
@@ -7814,6 +7846,11 @@ bool QmlMainWindow::event(QEvent *event)
     case QEvent::MouseButtonDblClick:
         if (session && kbm_capture) {
             // the second click of a double click arrives only as this event
+            handleKbmMouseEvent(static_cast<QMouseEvent*>(event));
+            return true;
+        }
+        if (session && !grab_input && has_video && !session->KbmClickToCapture()) {
+            session->EnsureKbmActive();
             handleKbmMouseEvent(static_cast<QMouseEvent*>(event));
             return true;
         }
@@ -7861,12 +7898,18 @@ bool QmlMainWindow::event(QEvent *event)
         }
         if (!session || grab_input)
             QGuiApplication::sendEvent(quick_window, event);
+        else if (!session->KbmClickToCapture()) {
+            session->EnsureKbmActive();
+            session->HandleKbmWheel(static_cast<QWheelEvent*>(event)->angleDelta().y());
+        }
         break;
     case QEvent::FocusOut:
     case QEvent::WindowDeactivate:
     case QEvent::Hide:
         if (kbm_capture)
             setKbmCapture(false);
+        else if (session)
+            session->SetKbmActive(false); // the key that was down is let go of in another window
         break;
     case QEvent::Close:
         if (!backend->closeRequested()) {
@@ -7964,7 +8007,9 @@ void QmlMainWindow::setKbmCapture(bool capture)
     }
 
     kbm_capture = true;
+    cursor_idle_timer.stop();
     emit mouseCapturedChanged();
+    session->SetKbmActive(false); // start clean, with the latest profile
     session->SetKbmActive(true);
     setCursor(Qt::BlankCursor);
 #ifdef Q_OS_WIN
@@ -7984,7 +8029,7 @@ void QmlMainWindow::releaseKbmCaptureLocal()
     kbm::RawMouseUnregister();
     kbm::ReleaseCursorClip();
 #endif
-    setCursor(has_video && settings->GetHideCursor() && !grab_input ? Qt::BlankCursor : Qt::ArrowCursor);
+    showFreeCursor();
 }
 
 void QmlMainWindow::applyKbmCursorClip()

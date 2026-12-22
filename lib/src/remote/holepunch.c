@@ -3841,7 +3841,7 @@ static ChiakiErrorCode upnp_get_gateway_info(ChiakiLog *log, UPNPGatewayInfo *in
 {
     int success = 0;
     struct UPNPDev *devlist = upnpDiscover(
-        2000 /** ms, delay*/, NULL, NULL, 0, 0, 2, &success);
+        1000 /** ms, per kind of router; with none found every kind is tried, so this counts four times */, NULL, NULL, 0, 0, 2, &success);
     if (devlist == NULL || success != UPNPDISCOVER_SUCCESS) {
         CHIAKI_LOGI(log, "Failed to find UPnP-capable devices on network: err=%d", success);
         return CHIAKI_ERR_NETWORK;

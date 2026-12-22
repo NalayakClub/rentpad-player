@@ -14,11 +14,13 @@ QtObject {
     property bool reduceMotion: false
     property double sensitivity: 0.12
     property bool invertY: false
+    property bool mouseLook: true
     property bool waitingForSignIn: false
     readonly property string version: "0.1.0"
     property var keys: [
         ["ls_up", "Move forward", "Move", ["W"]], ["ls_down", "Move back", "Move", ["S"]], ["ls_left", "Move left", "Move", ["A"]], ["ls_right", "Move right", "Move", ["D"]],
         ["l3", "Sprint (L3)", "Move", ["Shift"]], ["walk", "Walk slowly", "Move", ["Caps Lock"]],
+        ["rs_up", "Look up", "Look", ["I"]], ["rs_down", "Look down", "Look", ["K"]], ["rs_left", "Look left", "Look", ["J"]], ["rs_right", "Look right", "Look", ["L"]],
         ["r2", "R2", "Triggers", ["Left click"]], ["l2", "L2", "Triggers", ["Right click"]], ["r1", "R1", "Triggers", ["E"]], ["l1", "L1", "Triggers", ["Q"]], ["r3", "R3", "Triggers", ["Middle click"]],
         ["cross", "Cross", "Buttons", ["Space"]], ["circle", "Circle", "Buttons", ["C"]], ["square", "Square", "Buttons", ["R"]], ["triangle", "Triangle", "Buttons", ["F"]],
         ["options", "Options", "Buttons", ["Esc"]], ["create", "Create", "Buttons", ["M"]], ["touchpad", "Touchpad press", "Buttons", ["Tab"]], ["ps", "PS button", "Buttons", ["Home"]],

@@ -401,6 +401,10 @@ class StreamSession : public QObject
 		void HandleMouseMoveEvent(QMouseEvent *event, qreal width, qreal height);
 
 		bool KbmActive() const { return kbm_active; }
+		// The player's keys work with the mouse free too; only looking around needs it captured
+		void EnsureKbmActive() { if(!kbm_active && keyboard_controller_enabled) SetKbmActive(true); }
+		// Lets go of everything and reads the profile again, after the menu or the Controls page
+		void ReloadKbm();
 		bool KbmClickToCapture() const { return kbm_profile.click_to_capture; }
 		void SetKbmActive(bool active);
 		void HandleKbmMouseDelta(double dx, double dy);

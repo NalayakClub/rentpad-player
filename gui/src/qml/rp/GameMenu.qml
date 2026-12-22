@@ -8,10 +8,11 @@ FocusScope {
     id: menu
     property bool leaving: false
     property bool active: false
-    readonly property bool tight: height < 740     // small windows: everything still has to fit
+    readonly property bool tight: height < 900     // small windows: everything still has to fit
     readonly property real edge: tight ? 22 : 34
     signal closed()
     signal leaveChosen()
+    signal controlsChosen()
     onActiveChanged: if (active) (leaving ? stay : resume).forceActiveFocus()
     onLeavingChanged: if (active) (leaving ? stay : resume).forceActiveFocus()
     Keys.onEscapePressed: leaving ? leaving = false : closed()
@@ -37,10 +38,17 @@ FocusScope {
         Item { id: box; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: childrenRect.width; height: childrenRect.height }
     }
 
-    Column {
+    Flickable {
         visible: !menu.leaving
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: menu.edge }
-        spacing: menu.tight ? 6 : 14
+        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: leave.top; topMargin: menu.edge - 4; bottomMargin: 10 }
+        contentHeight: rows.height + 8
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+    Column {
+        id: rows
+        x: menu.edge; y: 4
+        width: parent.width - 2 * menu.edge
+        spacing: menu.tight ? 5 : 14
         Txt { font.pixelSize: 15; color: Theme.muted; text: RentPad.hasBooking ? (RentPad.game || "Your session") : "Playing on " + (root.lastConsole || "PS5"); width: parent.width; elide: Text.ElideRight; maximumLineCount: 1 }
         Txt { visible: RentPad.hasBooking; heading: true; font.pixelSize: menu.tight ? 50 : 76; font.features: ({ "tnum": 1 }); lineHeight: 0.9; color: RentPad.secondsLeft <= 600 ? Theme.amber : Theme.ink; text: Theme.clock(RentPad.secondsLeft) }
         Rectangle {
@@ -55,13 +63,16 @@ FocusScope {
         Line { name: "Your mic"; Switch { label: "Your mic"; enabled: Chiaki.session ? Chiaki.session.connected : false; checked: Chiaki.session ? !Chiaki.session.muted : false; onToggled: Chiaki.session.muted = !Chiaki.session.muted } }
         Line { name: "Picture"; Pick { value: Chiaki.window.videoMode; options: [{ value: ChiakiWindow.VideoMode.Normal, label: "Fit" }, { value: ChiakiWindow.VideoMode.Zoom, label: "Fill" }, { value: ChiakiWindow.VideoMode.Stretch, label: "Stretch" }]; onPicked: (v) => Chiaki.window.videoMode = v } }
         Line { name: "Aim speed"; visible: !Chiaki.controllers.length; Slide { width: 210; label: "Aim speed"; from: 0.02; to: 0.4; step: 0.01; value: RentPad.sensitivity; onMoved: (v) => RentPad.sensitivity = v } }
-        Line { name: "Full screen"; Btn { size: 15; text: "Switch  ·  F11"; onClicked: Chiaki.window.toggleFullscreen() } }
+        Line { name: "Look with the mouse"; visible: !Chiaki.controllers.length; Switch { label: "Look with the mouse"; checked: RentPad.mouseLook; onToggled: (v) => RentPad.mouseLook = v } }
+        Line { name: "Keyboard controls"; Btn { size: menu.tight ? 13 : 15; text: "See and change"; onClicked: menu.controlsChosen() } }
+        Line { name: "Full screen"; Btn { size: menu.tight ? 13 : 15; text: "Switch  ·  F11"; onClicked: Chiaki.window.toggleFullscreen() } }
         Line { name: "Connection details"; Switch { label: "Connection details"; checked: Chiaki.settings.showStreamStats; onToggled: (v) => Chiaki.settings.showStreamStats = v } }
         Txt { width: parent.width; font.pixelSize: 14; color: loss > 0.03 ? Theme.amber : Theme.faint
             readonly property real loss: Chiaki.session && isFinite(Chiaki.session.averagePacketLoss) ? Chiaki.session.averagePacketLoss : 0
             text: !Chiaki.session ? "" : loss > 0.03 ? "Your connection is dropping data. Moving closer to the Wi-Fi or using a cable helps." : "Connection is good, " + Chiaki.session.measuredBitrate.toFixed(0) + " Mbps" }
     }
-    Btn { visible: !menu.leaving; anchors { left: parent.left; bottom: parent.bottom; margins: menu.edge } danger: true; size: menu.tight ? 14 : 16; text: "Leave the game"; onClicked: menu.leaving = true }
+    }
+    Btn { id: leave; visible: !menu.leaving; anchors { left: parent.left; bottom: parent.bottom; margins: menu.edge } danger: true; size: menu.tight ? 14 : 16; text: "Leave the game"; onClicked: menu.leaving = true }
 
     Column {
         visible: menu.leaving
