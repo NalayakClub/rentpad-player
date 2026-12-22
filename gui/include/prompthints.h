@@ -59,10 +59,10 @@ private:
 	std::atomic<bool> busy { false };
 	std::atomic<int> failures { 0 };
 	std::atomic<qint64> last_ms { 0 };
-	int empty_reads = 0;
 	QElapsedTimer clock;
 	QThreadPool worker;
 	QVariantList shown;
+	QList<bool> missed; // for each one shown: not in the last picture
 	double shape = 16.0 / 9.0;
 };
 

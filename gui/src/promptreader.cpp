@@ -148,10 +148,14 @@ std::vector<Prompt> Read(const uint8_t *luma, int width, int height, ptrdiff_t s
 	std::vector<Prompt> found;
 	if(!luma || width < 64 || height < 64)
 		return found;
-	for(const Box &b : WhiteGroups(luma, width, height, stride, step, white))
+	// The white ring around a symbol can be a pixel thin and break at one level, so look at two
+	std::vector<Box> boxes = WhiteGroups(luma, width, height, stride, step, white);
+	const std::vector<Box> darker = WhiteGroups(luma, width, height, stride, step, white * 7 / 8);
+	boxes.insert(boxes.end(), darker.begin(), darker.end());
+	for(const Box &b : boxes)
 	{
 		const double w = b.right - b.left + 1, h = b.bottom - b.top + 1;
-		if(h < 12 || h < height * 0.016 || h > height * 0.06 || w / h < 0.72 || w / h > 1.25)
+		if(h < 12 || h < height * 0.016 || h > height * 0.06 || w / h < 0.72 || w / h > 1.42) // L1 and R1 are wider than tall
 			continue;
 
 		Picture picture;
@@ -183,9 +187,18 @@ std::vector<Prompt> Read(const uint8_t *luma, int width, int height, ptrdiff_t s
 			else
 				second = std::max(second, score);
 		}
-		// On 15 of GTA 6's own pages the 283 buttons scored 0.66 or more, and nothing else over 0.54
+		// On 15 of GTA 6's own pages, at 720p and 1080p, every button scored 0.67 or more
 		if(best >= 0.62f && best - second >= 0.12f)
-			found.push_back({ shapes[which].button, static_cast<float>(b.left + w / 2), static_cast<float>(b.top + h / 2), static_cast<float>(h), best });
+		{
+			const Prompt prompt { shapes[which].button, static_cast<float>(b.left + w / 2), static_cast<float>(b.top + h / 2), static_cast<float>(h), best };
+			const auto same = std::find_if(found.begin(), found.end(), [&](const Prompt &p) {
+				return std::hypot(p.x - prompt.x, p.y - prompt.y) < std::max(p.size, prompt.size) / 2;
+			});
+			if(same == found.end())
+				found.push_back(prompt);
+			else if(prompt.score > same->score)
+				*same = prompt;
+		}
 	}
 	return found;
 }

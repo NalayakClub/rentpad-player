@@ -50,7 +50,7 @@ void PromptHints::SetActive(bool value)
 
 void PromptHints::Clear()
 {
-	empty_reads = 0;
+	missed.clear();
 	if(shown.isEmpty())
 		return;
 	shown.clear();
@@ -120,47 +120,53 @@ bool PromptHints::ReadFrame(const AVFrame *frame, std::vector<prompts::Prompt> *
 
 void PromptHints::Show(const std::vector<prompts::Prompt> &found, int width, int height)
 {
-	// One blurry picture shouldn't make the hints blink
-	if(found.empty() && ++empty_reads < 2)
-		return;
-	if(!found.empty())
-		empty_reads = 0;
-
+	const auto close_to = [](const QVariantMap &was, const QString &button, double x, double y) {
+		// Compression moves the edges by a pixel or so
+		return was.value(QStringLiteral("button")).toString() == button
+				&& std::fabs(was.value(QStringLiteral("x")).toDouble() - x) < 0.002
+				&& std::fabs(was.value(QStringLiteral("y")).toDouble() - y) < 0.0035;
+	};
+	std::vector<bool> used(found.size(), false);
 	QVariantList next;
+	QList<bool> next_missed;
 	bool changed = false;
-	for(const auto &p : found)
+
+	// What's shown stays put, also through one blurry picture, so the keys don't blink
+	for(qsizetype i = 0; i < shown.size(); i++)
 	{
-		if(next.size() >= 24)
-			break;
-		const QString button = QString::fromLatin1(p.button);
-		double x = p.x / width, y = p.y / height, size = p.size / height;
-		// Compression moves the edges by a pixel or so: stay put unless the button really moved
-		bool same = false;
-		for(const QVariant &old : std::as_const(shown))
+		const QVariantMap was = shown[i].toMap();
+		bool seen = false;
+		for(size_t f = 0; f < found.size() && !seen; f++)
 		{
-			const QVariantMap was = old.toMap();
-			if(was.value(QStringLiteral("button")).toString() == button
-					&& std::fabs(was.value(QStringLiteral("x")).toDouble() - x) < 0.002
-					&& std::fabs(was.value(QStringLiteral("y")).toDouble() - y) < 0.0035)
-			{
-				next.append(old);
-				same = true;
-				break;
-			}
+			seen = !used[f] && close_to(was, QString::fromLatin1(found[f].button), found[f].x / width, found[f].y / height);
+			if(seen)
+				used[f] = true;
 		}
-		if(same)
+		if(!seen && missed[i])
+		{
+			changed = true;
+			continue;
+		}
+		next.append(shown[i]);
+		next_missed.append(!seen);
+	}
+	for(size_t f = 0; f < found.size() && next.size() < 24; f++)
+	{
+		if(used[f])
 			continue;
 		changed = true;
 		next.append(QVariantMap{
-			{ QStringLiteral("button"), button },
-			{ QStringLiteral("x"), x },
-			{ QStringLiteral("y"), y },
-			{ QStringLiteral("size"), size },
+			{ QStringLiteral("button"), QString::fromLatin1(found[f].button) },
+			{ QStringLiteral("x"), static_cast<double>(found[f].x) / width },
+			{ QStringLiteral("y"), static_cast<double>(found[f].y) / height },
+			{ QStringLiteral("size"), static_cast<double>(found[f].size) / height },
 		});
+		next_missed.append(false);
 	}
-	if(!changed && next.size() == shown.size())
+	missed = next_missed;
+	if(!changed)
 		return;
 	shown = next;
-	shape = height > 0 ? static_cast<double>(width) / height : 16.0 / 9.0;
+	shape = static_cast<double>(width) / height;
 	emit promptsChanged();
 }
