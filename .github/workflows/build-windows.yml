@@ -65,10 +65,11 @@ jobs:
       - name: Build
         run: cmake --build build --target chiaki
 
-      - name: Test the keyboard and mouse logic
+      - name: Test the keyboard, mouse and prompt logic
         run: |
-          cmake --build build --target chiaki-kbmprofile-test
+          cmake --build build --target chiaki-kbmprofile-test chiaki-promptreader-test
           ./build/gui/chiaki-kbmprofile-test.exe
+          ./build/gui/chiaki-promptreader-test.exe
 
       - name: Collect the app folder
         run: ./scripts/deploy-windows-msys2.sh app build/gui/RentPadPlayer.exe "$PWD/build/third-party/cpp-steam-tools" /ucrt64 gui/src/qml

@@ -62,7 +62,8 @@ FocusScope {
         Line { name: "Volume"; Slide { width: 210; label: "Volume"; from: 0; to: 128; step: 8; value: Chiaki.settings.audioVolume; onMoved: (v) => Chiaki.settings.audioVolume = Math.round(v) } }
         Line { name: "Your mic"; Switch { label: "Your mic"; enabled: Chiaki.session ? Chiaki.session.connected : false; checked: Chiaki.session ? !Chiaki.session.muted : false; onToggled: Chiaki.session.muted = !Chiaki.session.muted } }
         Line { name: "Picture"; Pick { value: Chiaki.window.videoMode; options: [{ value: ChiakiWindow.VideoMode.Normal, label: "Fit" }, { value: ChiakiWindow.VideoMode.Zoom, label: "Fill" }, { value: ChiakiWindow.VideoMode.Stretch, label: "Stretch" }]; onPicked: (v) => Chiaki.window.videoMode = v } }
-        Line { name: "Aim speed"; visible: !Chiaki.controllers.length; Slide { width: 210; label: "Aim speed"; from: 0.02; to: 0.4; step: 0.01; value: RentPad.sensitivity; onMoved: (v) => RentPad.sensitivity = v } }
+        Line { name: "Look speed"; visible: !Chiaki.controllers.length; Slide { width: 210; label: "Look speed"; from: 0.2; to: 3; step: 0.1; value: RentPad.lookSpeed; onMoved: (v) => RentPad.lookSpeed = v } }
+        Line { name: "Aim speed"; visible: !Chiaki.controllers.length; Slide { width: 210; label: "Aim speed"; from: 0.2; to: 1.5; step: 0.05; value: RentPad.aimSpeed; onMoved: (v) => RentPad.aimSpeed = v } }
         Line { name: "Look with the mouse"; visible: !Chiaki.controllers.length; Switch { label: "Look with the mouse"; checked: RentPad.mouseLook; onToggled: (v) => RentPad.mouseLook = v } }
         Line { name: "Keys"; visible: !Chiaki.controllers.length && Chiaki.session !== null
             Pick { scale: menu.tight ? 0.86 : 1; transformOrigin: Item.Right; value: Chiaki.session ? Chiaki.session.keySet : 0; onPicked: (v) => Chiaki.session.keySet = v

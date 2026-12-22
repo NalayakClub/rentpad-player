@@ -70,25 +70,27 @@ class IniDocument
 
 struct AimConfig
 {
-	// Stick deflection (0..1) per mouse count per millisecond.
-	double sensitivity = 0.12;
-	// Response curve applied to the scaled mouse speed. 1.0 = linear, >1 = slower for small moves.
-	double exponent = 1.0;
-	// Minimum stick deflection as soon as the mouse moves, to jump over the game's inner deadzone.
-	double anti_deadzone = 0.18;
-	// Maximum stick deflection (0..1).
+	// The camera follows the mouse: twice the distance turns twice as far, slow or fast. The right
+	// stick can only ask for a turning speed, so this picks the speed that catches up with the mouse.
+	double look_speed = 1.0;
+	// Compared with look_speed, while L2 aims
+	double aim_speed = 0.7;
+	// About how long the camera takes to catch up. Mice report 125 to 1000 times a second, and this
+	// evens that out: without it a 125 Hz mouse makes the camera stutter.
+	double smooth_ms = 20.0;
+	// Where the game starts to notice the stick
+	double deadzone = 0.12;
+	// Games turn slower than the stick says for small moves. 1.0 is a game with a linear stick.
+	double curve = 1.25;
 	double max_output = 1.0;
-	// Time window (ms) over which mouse speed is averaged. Larger = smoother but more "glide".
-	double smoothing_ms = 12.0;
-	// Multiplier for vertical movement.
 	double y_scale = 1.0;
 	bool invert_y = false;
-	// Sensitivity multiplier while L2 (aim) is held.
-	double ads_scale = 1.0;
 	// Left stick deflection while the "walk" modifier is held.
 	double walk_scale = 0.45;
 	// How often the stick is recomputed while capturing (ms).
 	double update_interval_ms = 4.0;
+	// Stick travel per mouse count when both sticks are moved at once
+	double PairGain() const { return look_speed * 0.006; }
 };
 
 struct Binding
@@ -113,23 +115,32 @@ Profile ParseProfile(const std::string &text);
 // version), as long as the key isn't already used for something else.
 Profile ParseProfile(const std::string &text, Layout layout);
 const char *DefaultProfileText(Layout layout = Layout::Standard);
+// A file from before look_speed, with the same keys and the new mouse settings
+bool NeedsUpgrade(const std::string &text);
+std::string UpgradeProfile(const std::string &text, Layout layout);
 
-// Converts relative mouse motion into a right stick position.
+// Turns mouse movement into a right stick position, without losing any of it: what the stick can't
+// turn right away is caught up with straight after.
 class AimMapper
 {
 	public:
+		// Mouse counts per millisecond that need the stick pushed all the way, at look speed 1
+		static constexpr double full_speed = 5.0;
+		// A flick is caught up with for this long at most, so the camera never keeps drifting
+		static constexpr double max_behind_ms = 150.0;
+
 		void Configure(const AimConfig &config) { this->config = config; }
 		const AimConfig &Config() const { return config; }
-		void AddDelta(double dx, double dy) { acc_dx += dx; acc_dy += dy; }
-		void Reset();
+		void AddDelta(double dx, double dy) { new_x += dx; new_y += dy; }
+		void Reset() { new_x = new_y = behind_x = behind_y = 0.0; last_ms = -1.0; }
 		// now_ms must be monotonic. Returns stick values in [-32767, 32767], +y = down.
-		void Update(double now_ms, bool ads, int16_t *out_x, int16_t *out_y);
+		void Update(double now_ms, bool aiming, int16_t *out_x, int16_t *out_y);
 
 	private:
-		struct Sample { double t, dx, dy; };
 		AimConfig config;
-		std::deque<Sample> samples;
-		double acc_dx = 0.0, acc_dy = 0.0;
+		double new_x = 0.0, new_y = 0.0;       // moved since the last update
+		double behind_x = 0.0, behind_y = 0.0; // moved, but not turned yet
+		double last_ms = -1.0;
 };
 
 // Controller output computed from held actions. Field semantics match ChiakiControllerState.

@@ -293,13 +293,13 @@ Profile ParseProfile(const std::string &text)
 	};
 
 	AimConfig &aim = profile.aim;
-	read_double("sensitivity", &aim.sensitivity, 0.0, 100.0);
-	read_double("exponent", &aim.exponent, 0.1, 5.0);
-	read_double("anti_deadzone", &aim.anti_deadzone, 0.0, 0.9);
+	read_double("look_speed", &aim.look_speed, 0.05, 20.0);
+	read_double("aim_speed", &aim.aim_speed, 0.05, 5.0);
+	read_double("smooth_ms", &aim.smooth_ms, 1.0, 200.0);
+	read_double("deadzone", &aim.deadzone, 0.0, 0.9);
+	read_double("curve", &aim.curve, 0.3, 4.0);
 	read_double("max_output", &aim.max_output, 0.05, 1.0);
-	read_double("smoothing_ms", &aim.smoothing_ms, 1.0, 200.0);
 	read_double("y_scale", &aim.y_scale, 0.0, 10.0);
-	read_double("ads_scale", &aim.ads_scale, 0.0, 10.0);
 	read_double("walk_scale", &aim.walk_scale, 0.0, 1.0);
 	read_double("update_interval_ms", &aim.update_interval_ms, 1.0, 50.0);
 	read_bool("mouse", "invert_y", &aim.invert_y);
@@ -346,49 +346,43 @@ Profile ParseProfile(const std::string &text, Layout layout)
 	return profile;
 }
 
-void AimMapper::Reset()
+void AimMapper::Update(double now_ms, bool aiming, int16_t *out_x, int16_t *out_y)
 {
-	samples.clear();
-	acc_dx = acc_dy = 0.0;
-}
+	const double passed = last_ms < 0.0 ? config.update_interval_ms : std::clamp(now_ms - last_ms, 0.1, 50.0);
+	last_ms = now_ms;
 
-void AimMapper::Update(double now_ms, bool ads, int16_t *out_x, int16_t *out_y)
-{
-	if(acc_dx != 0.0 || acc_dy != 0.0)
-		samples.push_back({ now_ms, acc_dx, acc_dy });
-	acc_dx = acc_dy = 0.0;
+	new_y *= config.y_scale * (config.invert_y ? -1.0 : 1.0);
+	// Turning back: stop right away instead of finishing the old turn first
+	if(new_x * behind_x + new_y * behind_y < 0.0)
+		behind_x = behind_y = 0.0;
+	behind_x += new_x;
+	behind_y += new_y;
+	new_x = new_y = 0.0;
 
-	const double window = std::max(config.smoothing_ms, 1.0);
-	while(!samples.empty() && samples.front().t <= now_ms - window)
-		samples.pop_front();
-
-	double sum_x = 0.0, sum_y = 0.0;
-	for(const auto &s : samples)
-	{
-		sum_x += s.dx;
-		sum_y += s.dy;
-	}
-
-	// mouse speed in counts per millisecond
-	double vx = sum_x / window;
-	double vy = sum_y / window * config.y_scale;
-	if(config.invert_y)
-		vy = -vy;
-
-	double speed = std::hypot(vx, vy);
-	if(speed < 1e-9)
-	{
-		*out_x = 0;
-		*out_y = 0;
+	*out_x = *out_y = 0;
+	double behind = std::hypot(behind_x, behind_y);
+	if(behind < 1e-9)
 		return;
+	const double fastest = full_speed / (config.look_speed * (aiming ? config.aim_speed : 1.0));
+	if(behind > fastest * max_behind_ms)
+	{
+		const double keep = fastest * max_behind_ms / behind;
+		behind_x *= keep;
+		behind_y *= keep;
+		behind *= keep;
 	}
 
-	double scaled = speed * config.sensitivity * (ads ? config.ads_scale : 1.0);
-	double magnitude = config.anti_deadzone + std::pow(scaled, config.exponent);
-	magnitude = std::min(magnitude, config.max_output);
+	// The last bit is turned at a small steady speed, or it would take forever
+	double speed = std::clamp(behind / config.smooth_ms, fastest * 0.03, fastest);
+	speed = std::min(speed, behind / passed);
+	const double magnitude = config.deadzone
+			+ std::max(0.0, config.max_output - config.deadzone) * std::pow(speed / fastest, 1.0 / config.curve);
+	*out_x = ToAxis(behind_x / behind * magnitude);
+	*out_y = ToAxis(behind_y / behind * magnitude);
 
-	*out_x = ToAxis(vx / speed * magnitude);
-	*out_y = ToAxis(vy / speed * magnitude);
+	const double left = std::max(0.0, 1.0 - speed * passed / behind);
+	behind_x = left < 1e-6 ? 0.0 : behind_x * left;
+	behind_y = left < 1e-6 ? 0.0 : behind_y * left;
 }
 
 bool StickPair::Update(double dt_ms, const std::array<bool, ActionCount> &held, double mouse_gain)
@@ -479,13 +473,46 @@ PadOutput ComputePad(const std::array<bool, ActionCount> &held, double walk_scal
 	return out;
 }
 
+bool NeedsUpgrade(const std::string &text)
+{
+	return IniDocument::Parse(text).Get("mouse", "sensitivity").has_value();
+}
+
+std::string UpgradeProfile(const std::string &text, Layout layout)
+{
+	const IniDocument old = IniDocument::Parse(text);
+	IniDocument doc = IniDocument::Parse(DefaultProfileText(layout));
+	for(const char *key : { "invert_y", "y_scale", "walk_scale" })
+		if(const auto value = old.Get("mouse", key))
+			doc.Set("mouse", key, *value);
+	for(const auto &[key, value] : old.Entries("general"))
+		doc.Set("general", key, value);
+	const Profile profile = ParseProfile(text, layout);
+	for(size_t set = 0; set < KeySetCount; set++)
+	{
+		if(profile.sets[set].empty())
+			continue;
+		for(const auto &info : action_infos)
+		{
+			std::string inputs;
+			for(const auto &binding : profile.sets[set])
+				if(binding.action == info.action)
+					inputs += (inputs.empty() ? "" : ", ") + binding.input;
+			const char *section = KeySetSection(static_cast<KeySet>(set));
+			if(!inputs.empty() || doc.Get(section, info.name))
+				doc.Set(section, info.name, inputs);
+		}
+	}
+	return doc.ToString();
+}
+
 const char *DefaultProfileText(Layout layout)
 {
 	static const char standard[] = R"INI(; RentPad Player keyboard and mouse controls.
 ; Easiest way to change them: Controls in RentPad Player.
 ; Changes made here apply the next time you click into the game.
 ;
-; F2 shows the keys while you play. F8 lets go of the mouse. F9 and F10 make aiming slower or faster.
+; F2 shows the keys while you play. F8 lets go of the mouse. F9 and F10 make it slower or faster.
 
 [general]
 click_to_capture = true
@@ -493,19 +520,19 @@ click_to_capture = true
 triangle_leaves_vehicle = false
 
 [mouse]
-; How far the right stick moves for each step of the mouse. The main setting.
-sensitivity = 0.12
-; 1.0 is even. Higher is slower for small moves and faster for big ones.
-exponent = 1.0
-; Smallest stick movement. Raise it if slow aiming gets stuck, lower it if aim shakes.
-anti_deadzone = 0.18
+; How fast the camera turns. The main setting: 2 is twice as fast.
+look_speed = 1
+; Compared with look_speed, while aiming with L2.
+aim_speed = 0.7
+; Milliseconds the camera takes to catch up. Higher is smoother, lower is quicker.
+smooth_ms = 20
+; Raise it if small moves do nothing, lower it if they jump.
+deadzone = 0.12
+; 1 if the game's own stick response is set to Linear. Higher makes small moves quicker.
+curve = 1.25
 max_output = 1.0
-; Smoothing in milliseconds. Higher is smoother but drifts a little.
-smoothing_ms = 12
 y_scale = 1.0
 invert_y = false
-; Aim speed while L2 is held.
-ads_scale = 0.8
 ; How far the left stick moves while "walk" is held.
 walk_scale = 0.45
 update_interval_ms = 4
@@ -598,7 +625,7 @@ rs_right = L
 ; Easiest way to change them: Controls in RentPad Player.
 ; Changes made here apply the next time you click into the game.
 ;
-; F2 shows the keys while you play. F8 lets go of the mouse. F9 and F10 make aiming slower or faster.
+; F2 shows the keys while you play. F8 lets go of the mouse. F9 and F10 make it slower or faster.
 
 [general]
 click_to_capture = true
@@ -606,19 +633,19 @@ click_to_capture = true
 triangle_leaves_vehicle = true
 
 [mouse]
-; How far the right stick moves for each step of the mouse. The main setting.
-sensitivity = 0.12
-; 1.0 is even. Higher is slower for small moves and faster for big ones.
-exponent = 1.0
-; Smallest stick movement. Raise it if slow aiming gets stuck, lower it if aim shakes.
-anti_deadzone = 0.18
+; How fast the camera turns. The main setting: 2 is twice as fast.
+look_speed = 1
+; Compared with look_speed, while aiming with L2.
+aim_speed = 0.7
+; Milliseconds the camera takes to catch up. Higher is smoother, lower is quicker.
+smooth_ms = 20
+; Raise it if small moves do nothing, lower it if they jump.
+deadzone = 0.12
+; 1 if the game's own stick response is set to Linear. Higher makes small moves quicker.
+curve = 1.25
 max_output = 1.0
-; Smoothing in milliseconds. Higher is smoother but drifts a little.
-smoothing_ms = 12
 y_scale = 1.0
 invert_y = false
-; Aim speed while L2 is held.
-ads_scale = 0.8
 ; How far the left stick moves while "walk" is held.
 walk_scale = 0.45
 update_interval_ms = 4

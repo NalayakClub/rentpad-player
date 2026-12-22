@@ -5,6 +5,9 @@
 
 #include <chiaki/ffmpegdecoder.h>
 #include <chiaki/log.h>
+#include <prompthints.h>
+
+#include <thread>
 
 #define PL_LIBAV_IMPLEMENTATION 0
 #include <libplacebo/utils/libav.h>
@@ -267,7 +270,7 @@ static std::vector<QByteArray> ReadClip()
 	return pictures;
 }
 
-static void PlayClip(Graphics *g, QString decoder)
+static void PlayClip(Graphics *g, QString decoder, bool read)
 {
 	AVBufferRef *device = nullptr;
 	const bool automatic = decoder == QLatin1String("auto");
@@ -292,7 +295,9 @@ static void PlayClip(Graphics *g, QString decoder)
 		Stop("the decoder did not start");
 
 	QElapsedTimer clock;
-	int drawn = 0, timed = 0;
+	int drawn = 0, timed = 0, reads = 0;
+	double read_ms = 0.0;
+	std::thread reader;
 	const int rounds = 3;
 	// The first round gets the driver going and isn't timed
 	for(int round = 0; round < rounds; round++)
@@ -324,6 +329,23 @@ static void PlayClip(Graphics *g, QString decoder)
 			}
 			if(!Draw(g, out.frame))
 				Stop("a decoded picture was not drawn");
+			// Once it's drawn, while the next ones are decoded and drawn, like in a game
+			if(read && drawn % 9 == 0)
+			{
+				if(reader.joinable())
+					reader.join();
+				reader = std::thread([&reads, &read_ms, copy = av_frame_clone(out.frame)]() mutable {
+					QElapsedTimer took;
+					took.start();
+					std::vector<prompts::Prompt> found;
+					if(PromptHints::ReadFrame(copy, &found))
+					{
+						reads++;
+						read_ms = std::max(read_ms, took.nsecsElapsed() / 1e6);
+					}
+					av_frame_free(&copy);
+				});
+			}
 			av_frame_free(&out.frame);
 			drawn++;
 			if(round > 0)
@@ -334,6 +356,8 @@ static void PlayClip(Graphics *g, QString decoder)
 			break;
 	}
 	pl_gpu_finish(g->gpu);
+	if(reader.joinable())
+		reader.join();
 	const double seconds = std::max<qint64>(1, clock.elapsed()) / 1000.0;
 	if(drawn < static_cast<int>(pictures.size()))
 		Stop("pictures went missing");
@@ -341,9 +365,11 @@ static void PlayClip(Graphics *g, QString decoder)
 	if(!ColorsAreRight(g, &seen))
 		Stop("wrong colours " + seen.trimmed());
 	Say("video " + QByteArray::number(timed / seconds, 'f', 1));
+	if(read)
+		Say("read " + QByteArray::number(reads) + " pictures, slowest " + QByteArray::number(read_ms, 'f', 1) + " ms");
 }
 
-void RunPcTest(const QString &renderer, const QString &decoder)
+void RunPcTest(const QString &renderer, const QString &decoder, bool read)
 {
 #ifdef Q_OS_WIN
 	// A crash here is an answer, not something to show the player or keep a memory dump of
@@ -371,7 +397,7 @@ void RunPcTest(const QString &renderer, const QString &decoder)
 
 	DrawFirstPicture(&g);
 	Say("picture");
-	PlayClip(&g, decoder);
+	PlayClip(&g, decoder, read);
 	Say("end");
 	Finish(0);
 }

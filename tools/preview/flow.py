@@ -2,6 +2,7 @@
 import faulthandler, os, sys, subprocess, tempfile
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_FORCE_STDERR_LOGGING", "1")  # or problems in the QML go unseen
 from PySide6.QtCore import QEventLoop, QResource, QTimer, QUrl, QMetaObject, Q_RETURN_ARG
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickView

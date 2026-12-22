@@ -168,8 +168,9 @@ static QByteArray FirstProfileText(Layout layout)
 	if(other.open(QIODevice::ReadOnly | QIODevice::Text))
 	{
 		const IniDocument old = IniDocument::Parse(other.readAll().toStdString());
-		for(const auto &[key, value] : old.Entries("mouse"))
-			doc.Set("mouse", key, value);
+		if(!NeedsUpgrade(old.ToString()))
+			for(const auto &[key, value] : old.Entries("mouse"))
+				doc.Set("mouse", key, value);
 		if(const auto look = old.Get("general", "click_to_capture"))
 			doc.Set("general", "click_to_capture", *look);
 	}
@@ -204,7 +205,19 @@ static bool ReadProfileText(QString *text, QString *error)
 			*error = QStringLiteral("Cannot read %1: %2").arg(path, in.errorString());
 		return false;
 	}
-	*text = QString::fromUtf8(in.readAll());
+	QByteArray read = in.readAll();
+	in.close();
+	if(NeedsUpgrade(read.toStdString()))
+	{
+		read = QByteArray::fromStdString(UpgradeProfile(read.toStdString(), layout));
+		QSaveFile out(path);
+		if(out.open(QIODevice::WriteOnly | QIODevice::Text))
+		{
+			out.write(read);
+			out.commit();
+		}
+	}
+	*text = QString::fromUtf8(read);
 	return true;
 }
 

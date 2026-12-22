@@ -37,7 +37,9 @@ Page {
     Setting { name: "Keys for"; about: RentPad.gtaKeys ? "Laid out like GTA on a PC, with names from GTA 6" : "Good for most games"
         Pick { value: RentPad.gtaKeys; options: [{ value: true, label: "GTA" }, { value: false, label: "Other games" }]; onPicked: (v) => { page.keySet = 0; page.listening = ""; RentPad.gtaKeys = v; } } }
     Setting { name: "Show the keys while you play"; about: "Press F2 in the game. Press it again to hide them"; KeyCap { text: "F2" } }
-    Setting { name: "Aim speed"; about: "F9 and F10 change it while you play"; Slide { width: 260; label: "Aim speed"; from: 0.02; to: 0.4; step: 0.01; value: RentPad.sensitivity; onMoved: (v) => RentPad.sensitivity = v } }
+    Setting { name: "Show your key on the game’s buttons"; about: "When the game asks for a controller button, your key for it appears there instead"; Switch { label: "Show your key on the game’s buttons"; checked: RentPad.hints.wanted; onToggled: (v) => RentPad.hints.wanted = v } }
+    Setting { name: "Look speed"; about: "How fast the mouse turns the camera. F9 and F10 change it while you play"; Slide { width: 260; label: "Look speed"; from: 0.2; to: 3; step: 0.1; value: RentPad.lookSpeed; onMoved: (v) => RentPad.lookSpeed = v } }
+    Setting { name: "Aim speed"; about: "Compared with looking, while you aim. F9 and F10 change it while aiming"; Slide { width: 260; label: "Aim speed"; from: 0.2; to: 1.5; step: 0.05; value: RentPad.aimSpeed; onMoved: (v) => RentPad.aimSpeed = v } }
     Setting { name: "Look around with the mouse"; about: RentPad.mouseLook ? "Click the game to start, F8 gives the pointer back" : "The pointer stays on screen. Look with " + ["rs_up", "rs_left", "rs_down", "rs_right"].map(page.keyFor).join(" ") + ", or press F8 for the mouse"; Switch { label: "Look around with the mouse"; checked: RentPad.mouseLook; onToggled: (v) => RentPad.mouseLook = v } }
     Setting { name: "Flip up and down"; about: "Push the mouse forward to look down"; Switch { label: "Flip up and down"; checked: RentPad.invertY; onToggled: (v) => RentPad.invertY = v } }
 

@@ -62,6 +62,10 @@ set(SOURCE_FILES
 	src/rentpad.cpp
 	include/pccheck.h
 	src/pccheck.cpp
+	include/promptreader.h
+	src/promptreader.cpp
+	include/prompthints.h
+	src/prompthints.cpp
 	include/pctest.h
 	src/pctest.cpp
 	)
@@ -185,6 +189,11 @@ if(CHIAKI_ENABLE_TESTS)
 	target_include_directories(chiaki-kbmprofile-test PRIVATE include ${CMAKE_SOURCE_DIR}/lib/include)
 	target_compile_features(chiaki-kbmprofile-test PRIVATE cxx_std_17)
 	add_test(NAME kbmprofile COMMAND chiaki-kbmprofile-test)
+	# finding controller buttons in the game's picture
+	add_executable(chiaki-promptreader-test tests/promptreader_test.cpp src/promptreader.cpp)
+	target_include_directories(chiaki-promptreader-test PRIVATE include)
+	target_compile_features(chiaki-promptreader-test PRIVATE cxx_std_17)
+	add_test(NAME promptreader COMMAND chiaki-promptreader-test)
 endif()
 
 install(TARGETS chiaki

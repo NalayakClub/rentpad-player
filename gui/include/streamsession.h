@@ -358,6 +358,7 @@ class StreamSession : public QObject
 		void KbmLoadProfile();
 		const QHash<int, QList<kbm::Action>> &KbmKeys() const;
 		void KbmPress(int code);
+		bool KbmAiming() const;
 		void KbmSetTwoSticks(bool on);
 		void KbmRecompute();
 		void KbmApplyState();
@@ -460,6 +461,7 @@ class StreamSession : public QObject
 		void FramesLostChanged();
 		void KeySetChanged();
 		void SticksChanged();
+		void MouseSpeedChanged(bool aiming, double speed);
 		void MutedChanged();
 		void CantDisplayChanged(bool cant_display);
 		void FecFailure();

@@ -1228,7 +1228,7 @@ void StreamSession::KbmTick()
 	kbm_tick_ms = now;
 	if(kbm_two_sticks)
 	{
-		if(kbm_sticks.Update(passed, kbm_held, kbm_aim.Config().sensitivity * 0.05))
+		if(kbm_sticks.Update(passed, kbm_held, kbm_aim.Config().PairGain()))
 		{
 			kbm_sticks_dirty = true;
 			KbmApplyState();
@@ -1243,7 +1243,7 @@ void StreamSession::KbmTick()
 		return;
 	}
 	int16_t x, y;
-	kbm_aim.Update(now, kbm_pad.l2 > 0, &x, &y);
+	kbm_aim.Update(now, KbmAiming(), &x, &y);
 	if(x == kbm_aim_x && y == kbm_aim_y)
 		return;
 	kbm_aim_x = x;
@@ -1326,20 +1326,31 @@ void StreamSession::KbmWheelStep(KbmWheelPulse *pulse, int code)
 	}
 }
 
+// In a vehicle L2 brakes, so it only aims on foot
+bool StreamSession::KbmAiming() const
+{
+	return kbm_pad.l2 > 0 && kbm_set == kbm::KeySet::Walking;
+}
+
 void StreamSession::AdjustKbmSensitivity(double factor)
 {
 	if(!kbm_active)
 		return;
+	const bool aiming = KbmAiming();
 	kbm::AimConfig config = kbm_aim.Config();
-	config.sensitivity = std::clamp(config.sensitivity * factor, 0.005, 100.0);
+	double &speed = aiming ? config.aim_speed : config.look_speed;
+	speed = std::clamp(speed * factor, 0.1, 5.0);
+	const double changed = speed;
 	kbm_aim.Configure(config);
 	kbm_profile.aim = config;
 
-	QString value = QString::number(config.sensitivity, 'g', 4);
+	const QString key = aiming ? QStringLiteral("aim_speed") : QStringLiteral("look_speed");
+	const QString value = QString::number(changed, 'g', 3);
 	QString error;
-	if(!kbm::SaveProfileValue(QStringLiteral("mouse"), QStringLiteral("sensitivity"), value, &error))
-		CHIAKI_LOGW(GetChiakiLog(), "KBM profile: failed to save sensitivity: %s", error.toUtf8().constData());
-	CHIAKI_LOGI(GetChiakiLog(), "KBM mouse sensitivity: %s", value.toUtf8().constData());
+	if(!kbm::SaveProfileValue(QStringLiteral("mouse"), key, value, &error))
+		CHIAKI_LOGW(GetChiakiLog(), "KBM profile: failed to save the mouse speed: %s", error.toUtf8().constData());
+	CHIAKI_LOGI(GetChiakiLog(), "KBM %s: %s", key.toUtf8().constData(), value.toUtf8().constData());
+	emit MouseSpeedChanged(aiming, changed);
 }
 
 void StreamSession::HandleTouchEvent(QTouchEvent *event, qreal width, qreal height)

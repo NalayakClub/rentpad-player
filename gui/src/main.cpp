@@ -213,12 +213,15 @@ int real_main(int argc, char *argv[])
 	QCommandLineOption pc_test_decoder_option("pc-test-decoder", "Video decoder to try with --pc-test.", "decoder", "auto");
 	parser.addOption(pc_test_decoder_option);
 
+	QCommandLineOption pc_test_read_option("pc-test-read", "With --pc-test: also read the pictures back, as the key hints do.");
+	parser.addOption(pc_test_read_option);
+
 	parser.process(app);
 	QStringList args = parser.positionalArguments();
 
 	// Before anything that reads or writes settings: the open app is using them
 	if(parser.isSet(pc_test_option))
-		RunPcTest(parser.value(pc_test_option), parser.value(pc_test_decoder_option));
+		RunPcTest(parser.value(pc_test_option), parser.value(pc_test_decoder_option), parser.isSet(pc_test_read_option));
 
 	Settings settings(parser.isSet(profile_option) ? parser.value(profile_option) : QString());
 	bool exit_app_on_stream_exit = parser.isSet(stream_exit_option);

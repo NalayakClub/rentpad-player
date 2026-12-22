@@ -40,6 +40,7 @@
     <file>rp/Page.qml</file>
     <file>rp/PcCheck.qml</file>
     <file>rp/PadCap.qml</file>
+    <file>rp/PromptKeys.qml</file>
     <file>rp/KeysCard.qml</file>
     <file>rp/StickDials.qml</file>
     <file>rp/Pick.qml</file>

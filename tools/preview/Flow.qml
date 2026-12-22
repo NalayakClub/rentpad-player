@@ -51,10 +51,12 @@ Item {
                 Chiaki.window.keysRequested(); check("and hides them", page().keysShown, false);
                 Chiaki.session = Object.assign({}, session, { keySet: 1 }); check("driving keys show their badge", page().badgeShown, true);
                 Chiaki.session = Object.assign({}, session, { twoSticks: true }); check("both sticks show the dials", page().dialsShown, true);
-                Chiaki.session = session; },
+                Chiaki.session = session;
+                check("prompts are read while playing", RentPad.hints.active, true); },
         () => { check("keys go to the game, not the menus", Chiaki.window.grabs, 0);
                 Chiaki.window.menuRequested(); },
         () => { check("the menu takes the keys", Chiaki.window.grabs, 1);
+                check("and prompts aren't read behind it", RentPad.hints.active, false);
                 page().openControls(); },
         () => { check("the menu opens the controls", page().controlsOpen + " " + page().menuOpen + " " + Chiaki.window.grabs, "true false 1");
                 Chiaki.window.menuRequested(); },

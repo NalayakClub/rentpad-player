@@ -17,6 +17,6 @@
 #include <QString>
 
 // Never returns: closing the drivers down properly is not part of the test.
-[[noreturn]] void RunPcTest(const QString &renderer, const QString &decoder);
+[[noreturn]] void RunPcTest(const QString &renderer, const QString &decoder, bool read = false);
 
 #endif

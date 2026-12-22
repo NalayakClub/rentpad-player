@@ -22,6 +22,12 @@ FocusScope {
     // Stays up the whole time: with these keys on, W no longer walks
     readonly property bool badgeShown: playing && !takesInput && keySet > 0 && !keysOpen
     function keyFor(action) { const k = RentPad.keys.find((e) => e.set === keySet && e.action === action); return k && k.inputs.length ? k.inputs[0] : "–"; }
+    // Your keys over the game's own button symbols
+    readonly property bool promptsOn: playing && !takesInput && RentPad.hints.wanted && !Chiaki.controllers.length && Chiaki.settings.keyboardEnabled
+    Binding { target: RentPad.hints; property: "active"; value: game.promptsOn }
+    property string speedName
+    property double speed: 1
+    readonly property bool speedShown: playing && !takesInput && speedTimer.running
     property int warned: 0
     // With the OpenGL fallback the video can't be drawn under a menu, so it gets its own window
     readonly property bool ownWindow: Chiaki.window.runtimeRendererBackend === 1
@@ -47,12 +53,14 @@ FocusScope {
     onKeySetChanged: Chiaki.window.requestOverlayUpdate()
     onDialsShownChanged: Chiaki.window.requestOverlayUpdate()
     onBadgeShownChanged: Chiaki.window.requestOverlayUpdate()
+    onSpeedShownChanged: Chiaki.window.requestOverlayUpdate()
 
     function refreshLoading() { loading = !(Chiaki.window.loadingTransitionComplete || (Chiaki.settings.audioVideoDisabled & 0x02)); }
     function openMenu(confirmLeave) {
         if (askPin || problem || blocked)
             return;
         leaving = confirmLeave;
+        RentPad.refreshKeys();
         menuOpen = true;
     }
     function closeMenu() { menuOpen = false; leaving = false; }
@@ -65,6 +73,7 @@ FocusScope {
     }
     Component.onCompleted: start()
     Component.onDestruction: {
+        RentPad.hints.active = false;
         Chiaki.window.keepVideo = false;
         Chiaki.window.setStatsOverlayActive(false);
         if (takesInput) {
@@ -79,6 +88,7 @@ FocusScope {
     Timer { id: intro; interval: 7000 }
     Timer { id: hint; interval: 9000 }
     Timer { id: warnTimer; interval: 9000 }
+    Timer { id: speedTimer; interval: 2000 }
 
     Connections {
         target: Chiaki
@@ -118,7 +128,12 @@ FocusScope {
         target: Chiaki.session
         ignoreUnknownSignals: true
         function onConnectedChanged() { if (Chiaki.settings.audioVideoDisabled & 0x02) game.loading = false; }
+        function onMouseSpeedChanged(aiming, speed) { game.speedName = aiming ? "Aim speed" : "Look speed"; game.speed = speed; speedTimer.restart(); Chiaki.window.requestOverlayUpdate(); }
         function onSticksChanged() { if (game.dialsShown) Chiaki.window.requestOverlayUpdate(); }
+    }
+    Connections {
+        target: RentPad.hints
+        function onPromptsChanged() { Chiaki.window.requestOverlayUpdate(); }
     }
     Connections {
         target: RentPad
@@ -156,6 +171,9 @@ FocusScope {
         }
     }
 
+    // ---- Your keys on the game's buttons ----
+    PromptKeys { anchors.fill: parent; visible: game.promptsOn && !game.ownWindow; keySet: game.dialsShown ? 0 : game.keySet }
+
     // ---- Clock and hint over the game ----
     component Pill: Rectangle {
         default property alias content: inner.data
@@ -191,6 +209,19 @@ FocusScope {
             Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; color: Theme.muted; wrapMode: Text.NoWrap; text: "menu" }
         }
     }
+    component SpeedPill: Pill {
+        Row {
+            height: parent.height
+            spacing: 12
+            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; font.weight: Font.DemiBold; wrapMode: Text.NoWrap; text: game.speedName }
+            Txt { anchors.verticalCenter: parent.verticalCenter; heading: true; font.pixelSize: 26; color: Theme.pink; wrapMode: Text.NoWrap; text: game.speed.toFixed(2) }
+            KeyCap { anchors.verticalCenter: parent.verticalCenter; text: "F9" }
+            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; color: Theme.muted; wrapMode: Text.NoWrap; text: "slower" }
+            KeyCap { anchors.verticalCenter: parent.verticalCenter; text: "F10" }
+            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; color: Theme.muted; wrapMode: Text.NoWrap; text: "faster" }
+        }
+    }
+    SpeedPill { visible: game.speedShown && !game.ownWindow; anchors { top: parent.top; topMargin: 84; horizontalCenter: parent.horizontalCenter } }
     ClockPill { visible: game.clockShown && !game.ownWindow; anchors { top: parent.top; topMargin: 22; horizontalCenter: parent.horizontalCenter } }
     HintPill { visible: game.hintShown && !game.ownWindow; anchors { bottom: parent.bottom; bottomMargin: 34; horizontalCenter: parent.horizontalCenter } }
 
@@ -287,6 +318,18 @@ FocusScope {
         PinCard { anchors.fill: parent; focus: true; visible: parent.visible; onEntered: (code) => { game.askPin = false; Chiaki.enterPin(code); } onCancelled: { game.askPin = false; Chiaki.stopSession(false); } }
     }
     component Glass: Floating { flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus }
+    Glass {
+        visible: game.ownWindow && game.promptsOn && RentPad.hints.prompts.length > 0
+        x: game.corner.x; y: game.corner.y
+        width: game.width; height: game.height
+        PromptKeys { anchors.fill: parent; keySet: game.dialsShown ? 0 : game.keySet }
+    }
+    Glass {
+        visible: game.ownWindow && game.speedShown
+        width: ownSpeed.width; height: ownSpeed.height
+        x: game.corner.x + (game.width - width) / 2; y: game.corner.y + 84
+        SpeedPill { id: ownSpeed }
+    }
     Glass {
         visible: game.ownWindow && game.badgeShown
         width: ownBadge.width; height: ownBadge.height

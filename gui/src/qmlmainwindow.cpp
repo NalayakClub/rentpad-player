@@ -2249,6 +2249,7 @@ static void unmap_frame(pl_gpu gpu, struct pl_frame *frame,
 {
     pl_unmap_avframe(gpu, frame);
     AVFrame *av_frame = reinterpret_cast<AVFrame *>(src->frame_data);
+    RentPad::Instance()->Hints()->Offer(av_frame);
     av_frame_free(&av_frame);
 }
 
@@ -2561,6 +2562,7 @@ QmlMainWindow::QmlMainWindow(const StreamSessionConnectInfo &connect_info)
 QmlMainWindow::~QmlMainWindow()
 {
     Q_ASSERT(!placebo_swapchain);
+    RentPad::Instance()->Hints()->Finish();
     clearFirstPictureMark();
 
     // A normal exit isn't a crash, whether or not Vulkan showed a frame or the queued clear ran
@@ -6908,7 +6910,10 @@ void QmlMainWindow::render()
             direct_frame = {};
         }
         if (incoming) {
+            AVFrame *drawn = direct_frame.num_planes > 0 ? av_frame_clone(pl_get_mapped_avframe(&direct_frame)) : nullptr;
             pl_unmap_avframe(placeboGpu(), &direct_frame);
+            RentPad::Instance()->Hints()->Offer(drawn);
+            av_frame_free(&drawn);
             direct_frame = {};
             pl_avframe_params avparams = {};
             avparams.frame = incoming;

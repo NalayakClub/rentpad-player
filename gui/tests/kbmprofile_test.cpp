@@ -6,6 +6,7 @@
 
 #include <chiaki/controller.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -24,7 +25,7 @@ static void TestDefaultProfileParses()
 		std::fprintf(stderr, "warning: %s\n", w.c_str());
 	CHECK(p.warnings.empty());
 	CHECK(p.click_to_capture);
-	CHECK(std::fabs(p.aim.sensitivity - 0.12) < 1e-9);
+	CHECK(std::fabs(p.aim.look_speed - 1.0) < 1e-9);
 	CHECK(!p.Keys(KeySet::Walking).empty());
 
 	bool found_r2_mouse = false, found_cross_space = false;
@@ -43,15 +44,15 @@ static void TestProfileWarningsAndClamping()
 {
 	Profile p = ParseProfile(
 		"[mouse]\n"
-		"sensitivity = abc\n"
-		"anti_deadzone = 5 ; too big\n"
+		"look_speed = abc\n"
+		"deadzone = 5 ; too big\n"
 		"invert_y = yes\n"
 		"[bindings]\n"
 		"jump = Space\n"
 		"Cross = Space ,  Enter\n");
 	CHECK(p.warnings.size() == 3);
-	CHECK(std::fabs(p.aim.sensitivity - 0.12) < 1e-9); // unchanged default
-	CHECK(std::fabs(p.aim.anti_deadzone - 0.9) < 1e-9); // clamped
+	CHECK(std::fabs(p.aim.look_speed - 1.0) < 1e-9); // unchanged default
+	CHECK(std::fabs(p.aim.deadzone - 0.9) < 1e-9); // clamped
 	CHECK(p.aim.invert_y);
 	const auto &walking = p.Keys(KeySet::Walking);
 	CHECK(walking.size() == 2);
@@ -87,81 +88,129 @@ static void TestAimMapperIdleIsCentered()
 	CHECK(x == 0 && y == 0);
 }
 
-static void TestAimMapperDirectionAndAntiDeadzone()
+// How far a game with a linear stick would turn: the time the stick is held times how far it's pushed
+static double Turned(const AimMapper &m, int16_t x, double ms)
 {
-	AimConfig c;
-	c.sensitivity = 0.1;
-	c.anti_deadzone = 0.2;
-	c.smoothing_ms = 10.0;
-	AimMapper m;
-	m.Configure(c);
-
-	int16_t x, y;
-	// one count to the right: speed 0.1 counts/ms -> 0.2 + 0.01 = 0.21
-	m.AddDelta(1.0, 0.0);
-	m.Update(100.0, false, &x, &y);
-	CHECK(std::abs(x - static_cast<int>(std::lround(0.21 * 32767))) <= 1);
-	CHECK(y == 0);
-
-	// mouse down -> stick down (positive y), up -> negative
-	m.Reset();
-	m.AddDelta(0.0, 5.0);
-	m.Update(200.0, false, &x, &y);
-	CHECK(x == 0 && y > 0);
-	m.Reset();
-	m.AddDelta(0.0, -5.0);
-	m.Update(300.0, false, &x, &y);
-	CHECK(y < 0);
+	const double push = std::fabs(x / 32767.0);
+	const double beyond = push <= m.Config().deadzone ? 0.0 : (push - m.Config().deadzone) / (1.0 - m.Config().deadzone);
+	return std::pow(beyond, m.Config().curve) * AimMapper::full_speed / m.Config().look_speed * ms;
 }
 
-static void TestAimMapperReturnsToCenterAfterWindow()
+static void TestAimMapperLosesNothing()
 {
-	AimConfig c;
-	c.smoothing_ms = 12.0;
-	AimMapper m;
-	m.Configure(c);
-	int16_t x, y;
-	m.AddDelta(30.0, 0.0);
-	m.Update(1000.0, false, &x, &y);
-	CHECK(x > 0);
-	m.Update(1008.0, false, &x, &y);
-	CHECK(x > 0); // still inside the smoothing window
-	m.Update(1012.5, false, &x, &y);
-	CHECK(x == 0 && y == 0);
+	// The same 600 counts, slow, normal and faster than the stick can follow, from a slow and a quick mouse
+	for(double report_ms : { 1.0, 8.0 })
+	{
+		for(double per_ms : { 0.25, 2.0, 7.5 })
+		{
+			AimMapper m;
+			double turned = 0.0, to_send = 600.0, waiting = 0.0;
+			for(int i = 0; i < 1500; i++)
+			{
+				const double now = i * 4.0;
+				waiting += std::min(per_ms * 4.0, to_send);
+				to_send -= std::min(per_ms * 4.0, to_send);
+				if(std::fmod(now, std::max(report_ms, 4.0)) < 0.001)
+				{
+					m.AddDelta(waiting, 0.0);
+					waiting = 0.0;
+				}
+				int16_t x, y;
+				m.Update(now, false, &x, &y);
+				CHECK(x >= 0 && y == 0);
+				turned += Turned(m, x, 4.0);
+			}
+			if(std::fabs(turned - 600.0) > 18.0)
+				std::fprintf(stderr, "report %.0f ms, %.2f counts/ms: turned %.1f of 600\n", report_ms, per_ms, turned);
+			CHECK(std::fabs(turned - 600.0) <= 18.0);
+		}
+	}
 }
 
-static void TestAimMapperSaturatesAndKeepsDirection()
+static void TestAimMapperIsSteady()
 {
-	AimConfig c;
-	c.max_output = 0.9;
+	// A 125 Hz mouse moving evenly must not make the camera stutter
 	AimMapper m;
-	m.Configure(c);
+	int low = 32767, high = 0;
+	for(int i = 0; i < 300; i++)
+	{
+		if(i % 2 == 0)
+			m.AddDelta(12.0, 0.0);
+		int16_t x, y;
+		m.Update(i * 4.0, false, &x, &y);
+		if(i > 60)
+		{
+			low = std::min<int>(low, x);
+			high = std::max<int>(high, x);
+		}
+	}
+	CHECK(low > 0 && high < low * 1.25);
+}
+
+static void TestAimMapperFlickEnds()
+{
+	AimMapper m;
+	m.AddDelta(100000.0, 100000.0);
 	int16_t x, y;
-	m.AddDelta(1000.0, 1000.0);
 	m.Update(0.0, false, &x, &y);
-	double mag = std::hypot(x / 32767.0, y / 32767.0);
-	CHECK(std::fabs(mag - 0.9) < 0.001);
-	CHECK(x == y);
+	CHECK(std::fabs(std::hypot(x, y) / 32767.0 - 1.0) < 0.001 && x == y);
+	int i = 1;
+	for(; i < 1000 && (x || y); i++)
+		m.Update(i * 4.0, false, &x, &y);
+	CHECK(i * 4.0 < 320.0);
 }
 
-static void TestAimMapperInvertAndAds()
+static void TestAimMapperTurnsBackAtOnce()
+{
+	AimMapper m;
+	int16_t x, y;
+	m.AddDelta(500.0, 0.0);
+	m.Update(0.0, false, &x, &y);
+	CHECK(x > 0);
+	m.AddDelta(-5.0, 0.0);
+	m.Update(4.0, false, &x, &y);
+	CHECK(x < 0);
+}
+
+static void TestAimMapperInvertAndAim()
 {
 	AimConfig c;
 	c.invert_y = true;
-	c.anti_deadzone = 0.0;
-	c.sensitivity = 0.1;
-	c.ads_scale = 0.5;
-	c.smoothing_ms = 10.0;
 	AimMapper m;
 	m.Configure(c);
 	int16_t x, y, ax, ay;
 	m.AddDelta(0.0, 10.0);
 	m.Update(0.0, false, &x, &y);
+	CHECK(x == 0 && y < 0);
+	m.AddDelta(0.0, 10.0);
+	m.Update(4.0, false, &x, &y);
 	CHECK(y < 0);
 	m.Reset();
 	m.AddDelta(0.0, 10.0);
 	m.Update(100.0, true, &ax, &ay);
-	CHECK(std::abs(ay * 2 - y) <= 2);
+	CHECK(ay < 0 && ay > y); // aiming is slower
+}
+
+static void TestUpgrade()
+{
+	const std::string old = "[general]\nclick_to_capture = false\n[mouse]\nsensitivity = 0.2\nsmoothing_ms = 12\ninvert_y = true\n[bindings]\nl1 = X\ncross =\ncircle = Ctrl, H\n";
+	CHECK(NeedsUpgrade(old));
+	const std::string text = UpgradeProfile(old, Layout::Gta);
+	CHECK(!NeedsUpgrade(text) && !NeedsUpgrade(DefaultProfileText(Layout::Gta)));
+	const Profile p = ParseProfile(text, Layout::Gta);
+	CHECK(p.warnings.empty());
+	CHECK(p.aim.invert_y && !p.click_to_capture && p.aim.look_speed == 1.0);
+	int l1 = 0, cross = 0, circle = 0, two_sticks = 0, driving_r2 = 0;
+	for(const auto &b : p.Keys(KeySet::Walking))
+	{
+		l1 += b.action == Action::L1 && b.input == "X";
+		cross += b.action == Action::Cross;
+		circle += b.action == Action::Circle;
+		two_sticks += b.action == Action::TwoSticks;
+	}
+	for(const auto &b : p.Keys(KeySet::Driving))
+		driving_r2 += b.action == Action::R2 && b.input == "W";
+	CHECK(l1 == 1 && cross == 0 && circle == 2 && two_sticks == 0 && driving_r2 == 1);
 }
 
 static void TestComputePad()
@@ -323,10 +372,12 @@ int main()
 	TestProfileWarningsAndClamping();
 	TestIniSetPreservesComments();
 	TestAimMapperIdleIsCentered();
-	TestAimMapperDirectionAndAntiDeadzone();
-	TestAimMapperReturnsToCenterAfterWindow();
-	TestAimMapperSaturatesAndKeepsDirection();
-	TestAimMapperInvertAndAds();
+	TestAimMapperLosesNothing();
+	TestAimMapperIsSteady();
+	TestAimMapperFlickEnds();
+	TestAimMapperTurnsBackAtOnce();
+	TestAimMapperInvertAndAim();
+	TestUpgrade();
 	TestComputePad();
 	TestLayouts();
 	TestOlderFileGetsNewKeys();

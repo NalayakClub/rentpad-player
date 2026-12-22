@@ -581,15 +581,27 @@ void RentPad::resetKeys()
 	emit keysChanged();
 }
 
-double RentPad::Sensitivity() const
+double RentPad::LookSpeed() const
 {
-	return kbm::LoadProfile(nullptr).aim.sensitivity;
+	return kbm::LoadProfile(nullptr).aim.look_speed;
 }
 
-void RentPad::SetSensitivity(double value)
+void RentPad::SetLookSpeed(double value)
 {
-	kbm::SaveProfileValue(QStringLiteral("mouse"), QStringLiteral("sensitivity"),
-			QString::number(std::clamp(value, 0.01, 1.0), 'g', 4), nullptr);
+	kbm::SaveProfileValue(QStringLiteral("mouse"), QStringLiteral("look_speed"),
+			QString::number(std::clamp(value, 0.1, 5.0), 'g', 3), nullptr);
+	emit keysChanged();
+}
+
+double RentPad::AimSpeed() const
+{
+	return kbm::LoadProfile(nullptr).aim.aim_speed;
+}
+
+void RentPad::SetAimSpeed(double value)
+{
+	kbm::SaveProfileValue(QStringLiteral("mouse"), QStringLiteral("aim_speed"),
+			QString::number(std::clamp(value, 0.1, 5.0), 'g', 3), nullptr);
 	emit keysChanged();
 }
 

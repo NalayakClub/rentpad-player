@@ -6,6 +6,7 @@ import faulthandler, json, os, subprocess, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_FORCE_STDERR_LOGGING", "1")  # or problems in the QML go unseen
 os.environ.setdefault("QSG_RHI_BACKEND", "d3d11")
 from PySide6.QtCore import QResource, QUrl, QSize, Q_ARG, QMetaObject, Qt, QEventLoop, QTimer
 from PySide6.QtGui import QGuiApplication
@@ -37,6 +38,8 @@ GPU = "NVIDIA GeForce RTX 3050 Laptop GPU"
 state = lambda n: ("set", "chiaki", {"connectState": n})
 
 # name: (screen, before it loads, after it loads, over the game?)
+# every button the reader knows, in rows, as it would report them
+PROMPTS = [{"button": b, "x": .3 + .06 * (i % 6), "y": .4 + .12 * (i // 6), "size": .028} for i, b in enumerate(["triangle", "circle", "square", "cross", "l1", "r1", "l2", "r2", "l3", "r3", "l", "r"])]
 shots = {
     "home-new": ("Home", [], [], 0),
     "home-live": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": PS5}), ("set", "rentpad", LIVE)], [], 0),
@@ -56,6 +59,7 @@ shots = {
     "game-controls": ("Game", [("set", "rentpad", LIVE)] + playing, [("item", "openControls")], 1),
     "game-hint": ("Game", [("set", "rentpad", {**LIVE, "mouseLook": False})] + playing, [], 1),
     "game-keys": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "window", "keysRequested", [])], 1),
+    "game-prompts": ("Game", [("set", "rentpad", LIVE)] + playing + [("set", "window", {"mouseCaptured": True})], [("set", "hints", {"prompts": PROMPTS})], 1),
     "game-keys-drive": ("Game", [("set", "rentpad", LIVE)] + playing + [("set", "chiaki", {"session": {**SESSION, "keySet": 1}})], [("send", "window", "keysRequested", [])], 1),
     "game-drive": ("Game", [("set", "rentpad", LIVE)] + playing + [("set", "chiaki", {"session": {**SESSION, "keySet": 1}})], [], 1),
     "game-sticks": ("Game", [("set", "rentpad", LIVE)] + playing + [("set", "window", {"mouseCaptured": True}), ("set", "chiaki", {"session": {**SESSION, "twoSticks": True, "sticks": [1, 0, -0.94, 0.34]}})], [], 1),

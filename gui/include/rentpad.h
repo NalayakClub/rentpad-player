@@ -7,6 +7,7 @@
 #define RENTPAD_H
 
 #include <pccheck.h>
+#include <prompthints.h>
 
 #include <QObject>
 #include <QPointer>
@@ -57,12 +58,14 @@ class RentPad : public QObject
 	// Every button in every key set: set (0 walking, 1 driving, 2 flying), action, label, pad, group, inputs
 	Q_PROPERTY(QVariantList keys READ Keys NOTIFY keysChanged)
 	Q_PROPERTY(bool gtaKeys READ GtaKeys WRITE SetGtaKeys NOTIFY keysChanged)
-	Q_PROPERTY(double sensitivity READ Sensitivity WRITE SetSensitivity NOTIFY keysChanged)
+	Q_PROPERTY(double lookSpeed READ LookSpeed WRITE SetLookSpeed NOTIFY keysChanged)
+	Q_PROPERTY(double aimSpeed READ AimSpeed WRITE SetAimSpeed NOTIFY keysChanged)
 	Q_PROPERTY(bool invertY READ InvertY WRITE SetInvertY NOTIFY keysChanged)
 	Q_PROPERTY(bool mouseLook READ MouseLook WRITE SetMouseLook NOTIFY keysChanged)
 	Q_PROPERTY(bool reduceMotion READ ReduceMotion WRITE SetReduceMotion NOTIFY reduceMotionChanged)
 	Q_PROPERTY(QString version READ Version CONSTANT)
 	Q_PROPERTY(PcCheck *check READ Check CONSTANT)
+	Q_PROPERTY(PromptHints *hints READ Hints CONSTANT)
 
 public:
 	explicit RentPad(QObject *parent = nullptr);
@@ -85,8 +88,10 @@ public:
 	QVariantList Keys() const;
 	bool GtaKeys() const;
 	void SetGtaKeys(bool value);
-	double Sensitivity() const;
-	void SetSensitivity(double value);
+	double LookSpeed() const;
+	void SetLookSpeed(double value);
+	double AimSpeed() const;
+	void SetAimSpeed(double value);
 	bool InvertY() const;
 	void SetInvertY(bool value);
 	// Off: clicking the game doesn't take the mouse, so the pointer stays on screen
@@ -96,6 +101,7 @@ public:
 	void SetReduceMotion(bool value);
 	QString Version() const;
 	PcCheck *Check() { return &pc_check; }
+	PromptHints *Hints() { return &prompt_hints; }
 
 	Q_INVOKABLE bool openLink(const QString &link);
 	Q_INVOKABLE void clearBooking();
@@ -119,6 +125,8 @@ public:
 	Q_INVOKABLE QString bindKey(int set, const QString &action, int key);
 	Q_INVOKABLE QString bindMouse(int set, const QString &action, int button);
 	Q_INVOKABLE void resetKeys();
+	// Reads the file again, after F9 and F10 changed it
+	Q_INVOKABLE void refreshKeys() { emit keysChanged(); }
 
 signals:
 	void bookingChanged();
@@ -143,6 +151,7 @@ private:
 	qint64 clock_skew_ms = 0;
 	int last_seconds_left = -1;
 	PcCheck pc_check;
+	PromptHints prompt_hints;
 	QTimer second_timer;
 	QTimer clipboard_timer;
 	QLocalServer *server = nullptr;
