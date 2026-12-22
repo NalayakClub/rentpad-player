@@ -17,6 +17,20 @@ QtObject {
     property bool mouseLook: true
     property bool waitingForSignIn: false
     readonly property string version: "0.1.0"
+    property QtObject check: QtObject {
+        property bool running: false
+        property bool finished: false
+        property bool due: false
+        property bool needsRestart: false
+        property string verdict: ""
+        property var graphics: ({ status: "wait", text: "", help: "" })
+        property var video: ({ status: "wait", text: "", help: "" })
+        property var internet: ({ status: "wait", text: "", help: "" })
+        function start() { calls.push("check"); running = true; finished = false; }
+        function cancel() { if (running) calls.push("cancelCheck"); running = false; }
+        function skip() { cancel(); due = false; verdict = "skipped"; }
+    }
+    function restartApp() { calls.push("restart"); }
     property var keys: [
         ["ls_up", "Move forward", "Move", ["W"]], ["ls_down", "Move back", "Move", ["S"]], ["ls_left", "Move left", "Move", ["A"]], ["ls_right", "Move right", "Move", ["D"]],
         ["l3", "Sprint (L3)", "Move", ["Shift"]], ["walk", "Walk slowly", "Move", ["Caps Lock"]],

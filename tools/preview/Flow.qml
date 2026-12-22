@@ -72,7 +72,11 @@ Item {
         () => { check("closing that window starts over", page().stage, "start"); page().begin(); RentPad.signInFailed(); },
         () => { check("no window: the browser way takes over", page().stage + page().byBrowser + called("openPsnLink"), "waitingtrue1");
                 RentPad.signInAddressFound("https://example.test/redirect?code=1"); },
-        () => { check("the address finishes signing in", page().stage + called("auth"), "finishing1"); finished = true; }
+        () => { check("the address finishes signing in", page().stage + called("auth"), "finishing1"); app.showPcCheck(); },
+        () => { check("PC check opens", screen(), "PcCheck"); },
+        () => {},
+        () => { check("it starts by itself", RentPad.calls.indexOf("check") >= 0, true); RentPad.check.due = true; page().leave(); },
+        () => { check("skipping stops it and leads home", screen() + RentPad.check.running + RentPad.check.verdict, "Homefalseskipped"); finished = true; }
     ]
     Timer {
         interval: 450; repeat: true; running: !flow.finished

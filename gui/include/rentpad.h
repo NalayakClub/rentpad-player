@@ -6,6 +6,8 @@
 #ifndef RENTPAD_H
 #define RENTPAD_H
 
+#include <pccheck.h>
+
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -58,6 +60,7 @@ class RentPad : public QObject
 	Q_PROPERTY(bool mouseLook READ MouseLook WRITE SetMouseLook NOTIFY keysChanged)
 	Q_PROPERTY(bool reduceMotion READ ReduceMotion WRITE SetReduceMotion NOTIFY reduceMotionChanged)
 	Q_PROPERTY(QString version READ Version CONSTANT)
+	Q_PROPERTY(PcCheck *check READ Check CONSTANT)
 
 public:
 	explicit RentPad(QObject *parent = nullptr);
@@ -88,9 +91,12 @@ public:
 	bool ReduceMotion() const;
 	void SetReduceMotion(bool value);
 	QString Version() const;
+	PcCheck *Check() { return &pc_check; }
 
 	Q_INVOKABLE bool openLink(const QString &link);
 	Q_INVOKABLE void clearBooking();
+	// Closes this copy and opens a new one that carries on with the same booking
+	Q_INVOKABLE void restartApp();
 	Q_INVOKABLE void openSessionRoom() const;
 	Q_INVOKABLE void openSite(const QString &path) const;
 
@@ -132,6 +138,7 @@ private:
 	rentpad::Booking booking;
 	qint64 clock_skew_ms = 0;
 	int last_seconds_left = -1;
+	PcCheck pc_check;
 	QTimer second_timer;
 	QTimer clipboard_timer;
 	QLocalServer *server = nullptr;

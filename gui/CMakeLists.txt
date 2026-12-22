@@ -60,6 +60,10 @@ set(SOURCE_FILES
 	src/kbminput.cpp
 	include/rentpad.h
 	src/rentpad.cpp
+	include/pccheck.h
+	src/pccheck.cpp
+	include/pctest.h
+	src/pctest.cpp
 	)
 set(RESOURCE_FILES "")
 

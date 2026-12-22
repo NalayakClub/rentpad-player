@@ -167,6 +167,7 @@ Item {
 
     function showControls() { stack.push(controlsComponent); }
     function showPlayerSettings() { stack.push(playerSettingsComponent); }
+    function showPcCheck() { stack.push(pcCheckComponent); }
 
     function showStreamView() {
         stack.replace(stack.get(0), streamViewComponent);
@@ -278,6 +279,8 @@ Item {
             showMainView();
         else if (Chiaki.autoConnect)
             stack.replace(stack.get(0), autoConnectViewComponent, {}, StackView.Immediate);
+        else if (RentPad.check.due)
+            stack.replace(stack.get(0), pcCheckComponent, {}, StackView.Immediate);
     }
 
     Rectangle {
@@ -593,6 +596,11 @@ Item {
     Component {
         id: playerSettingsComponent
         RP.PlayerSettings { }
+    }
+
+    Component {
+        id: pcCheckComponent
+        RP.PcCheck { }
     }
 
     Component {

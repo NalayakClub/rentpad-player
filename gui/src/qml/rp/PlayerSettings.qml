@@ -43,6 +43,11 @@ Page {
             }
         }
     }
+    Setting {
+        name: "PC check"
+        about: ({ good: "This PC is ready", warn: "This PC can play, with a tip", bad: "Something needs fixing" })[RentPad.check.verdict] || "Tries this PC’s graphics, video and internet"
+        Btn { size: 15; text: "Check this PC"; onClicked: root.showPcCheck() }
+    }
     Setting { name: "Advanced"; about: "Codecs, bitrate, controller mapping and more, from the engine underneath"; Btn { size: 15; text: "Open"; onClicked: root.showSettingsDialog() } }
     Setting {
         name: "RentPad Player " + RentPad.version

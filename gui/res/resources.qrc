@@ -32,6 +32,7 @@
   </qresource>
   <qresource prefix="/rentpad">
     <file alias="logo.svg">rentpad/logo.svg</file>
+    <file alias="check-clip.bin">rentpad/check-clip.bin</file>
     <file alias="glow-pink.png">rentpad/glow-pink.png</file>
     <file alias="glow-purple.png">rentpad/glow-purple.png</file>
     <file alias="glow-orange.png">rentpad/glow-orange.png</file>

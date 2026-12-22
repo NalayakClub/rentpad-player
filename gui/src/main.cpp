@@ -15,6 +15,7 @@ int main(int argc, char *argv[]) { return real_main(argc, argv); }
 
 #include <streamsession.h>
 #include <rentpad.h>
+#include <pctest.h>
 #include <settings.h>
 #include <host.h>
 #include <controllermanager.h>
@@ -74,7 +75,6 @@ static const QMap<QString, CLICommand> cli_commands = {
 
 int RunStream(QGuiApplication &app, const StreamSessionConnectInfo &connect_info);
 int RunMain(QGuiApplication &app, Settings *settings, bool exit_app_on_stream_exit);
-int RunGraphicsCheck(QGuiApplication &app, Settings *settings);
 
 int real_main(int argc, char *argv[])
 {
@@ -207,11 +207,18 @@ int real_main(int argc, char *argv[])
 	QCommandLineOption opengl_option("opengl", "Switch the renderer to OpenGL from now on, for systems where Vulkan shows a blank window or crashes (switch back under Settings > Video > Renderer Backend).");
 	parser.addOption(opengl_option);
 
-	QCommandLineOption check_graphics_option("check-graphics", "Show one test picture the way a session does, then close. Finishes with 0 when this PC's graphics driver can take it.");
-	parser.addOption(check_graphics_option);
+	QCommandLineOption pc_test_option("pc-test", "Try this PC's graphics without showing a window, and say how it went. Used by the PC check.", "vulkan|opengl");
+	parser.addOption(pc_test_option);
+
+	QCommandLineOption pc_test_decoder_option("pc-test-decoder", "Video decoder to try with --pc-test.", "decoder", "auto");
+	parser.addOption(pc_test_decoder_option);
 
 	parser.process(app);
 	QStringList args = parser.positionalArguments();
+
+	// Before anything that reads or writes settings: the open app is using them
+	if(parser.isSet(pc_test_option))
+		RunPcTest(parser.value(pc_test_option), parser.value(pc_test_decoder_option));
 
 	Settings settings(parser.isSet(profile_option) ? parser.value(profile_option) : QString());
 	bool exit_app_on_stream_exit = parser.isSet(stream_exit_option);
@@ -231,9 +238,6 @@ int real_main(int argc, char *argv[])
 		active_settings->SetVulkanStartupPending(false);
 		active_settings->Sync();
 	}
-
-	if(parser.isSet(check_graphics_option))
-		return RunGraphicsCheck(app, use_alt_settings ? &alt_settings : &settings);
 
 	// Opened from rentpad.in, or opened again while it is already running
 	const QString link = !args.isEmpty() && args[0].startsWith(QLatin1String("rentpad:"), Qt::CaseInsensitive) ? args[0] : QString();
@@ -377,17 +381,11 @@ int real_main(int argc, char *argv[])
 int RunMain(QGuiApplication &app, Settings *settings, bool exit_app_on_stream_exit)
 {
 	QmlMainWindow main_window(settings, exit_app_on_stream_exit);
+	RentPad::Instance()->Check()->Use(settings, main_window.runtimeRendererBackend() == static_cast<int>(RenderBackend::Vulkan));
 	main_window.show();
-	return app.exec();
-}
-
-int RunGraphicsCheck(QGuiApplication &app, Settings *settings)
-{
-	QmlMainWindow main_window(settings, false);
-	main_window.show();
-	QTimer::singleShot(2000, &main_window, [&main_window]() { main_window.presentStartupWarmupFrame(1920, 1080, false); });
-	QTimer::singleShot(5000, &app, &QGuiApplication::quit);
-	return app.exec();
+	const int result = app.exec();
+	RentPad::Instance()->Check()->cancel(); // it uses the settings, which go away next
+	return result;
 }
 
 int RunStream(QGuiApplication &app, const StreamSessionConnectInfo &connect_info)

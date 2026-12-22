@@ -38,6 +38,9 @@ extern "C" {
 
 Q_DECLARE_LOGGING_CATEGORY(chiakiGui);
 
+// Lets ffmpeg decode video on libplacebo's Vulkan device. Null when the driver can't.
+AVBufferRef *CreateVulkanDecodeDevice(pl_vk_inst inst, pl_vulkan vk, int decode_queue_index);
+
 class Settings;
 class StreamSession;
 class QmlBackend;

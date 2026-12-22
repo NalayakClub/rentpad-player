@@ -15,12 +15,13 @@ Item {
     function showControls() { calls.push("controls"); }
     function showPlayerSettings() { calls.push("settings"); }
     function showSettingsDialog() { calls.push("advanced"); }
+    function showPcCheck() { calls.push("check"); }
     function closeDialog() { calls.push("close"); }
     function playOn(n) { calls.push("play " + n); }
     function continueAutoPlay() { calls.push("continue"); }
     function cancelAutoPlay() {}
     // The arguments come as JSON text
-    function set(json) { const [what, values] = JSON.parse(json); const o = { chiaki: Chiaki, window: Chiaki.window, settings: Chiaki.settings, rentpad: RentPad }[what]; for (const k in values) o[k] = values[k]; }
+    function set(json) { const [what, values] = JSON.parse(json); const o = { chiaki: Chiaki, window: Chiaki.window, settings: Chiaki.settings, rentpad: RentPad, check: RentPad.check }[what]; for (const k in values) o[k] = values[k]; }
     function send(json) { const [what, name, args] = JSON.parse(json); ({ chiaki: Chiaki, window: Chiaki.window, rentpad: RentPad }[what])[name](...args); }
     function log() { return JSON.stringify([calls, Chiaki.calls, RentPad.calls, Chiaki.window.grabs]); }
     // A stand-in for the game picture

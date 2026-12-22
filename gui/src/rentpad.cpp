@@ -13,6 +13,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLocale>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QUrlQuery>
@@ -175,6 +176,25 @@ void RentPad::clearBooking()
 	second_timer.stop();
 	emit bookingChanged();
 	emit tick();
+}
+
+void RentPad::restartApp()
+{
+	QStringList args;
+	if(HasBooking())
+	{
+		const auto text = [](const QString &value) { return QString::fromLatin1(QUrl::toPercentEncoding(value)); };
+		args.append(QStringLiteral("rentpad://play?id=%1&start=%2&end=%3&now=%4&game=%5&host=%6").arg(
+				text(booking.id), QString::number(booking.start_ms), QString::number(booking.end_ms),
+				QString::number(Now()), text(booking.game), text(booking.host)));
+	}
+	// Stop answering first, or the new copy would hand its link back to this one and close
+	delete server;
+	server = nullptr;
+	if(QProcess::startDetached(QCoreApplication::applicationFilePath(), args))
+		QCoreApplication::quit();
+	else
+		ListenForLinks();
 }
 
 QString RentPad::TimeRange() const

@@ -32,6 +32,8 @@ IN = {"psnRefreshToken": "x", "psnAccountId": "x"}
 LIVE = {"hasBooking": True, "game": "Marvel’s Spider-Man 2", "host": "Aarav", "timeRange": "7:00 pm – 9:00 pm", "phase": "live", "secondsLeft": 5025, "progress": 0.3}
 SESSION = {"connected": True, "muted": True, "cantDisplay": False, "measuredBitrate": 14.2, "averagePacketLoss": 0.001, "host": "x", "framesLost": 0}
 playing = [("set", "chiaki", {"session": SESSION}), ("set", "window", {"hasVideo": True, "loadingTransitionComplete": True})]
+card = lambda status, text="", help="": {"status": status, "text": text, "help": help}
+GPU = "NVIDIA GeForce RTX 3050 Laptop GPU"
 state = lambda n: ("set", "chiaki", {"connectState": n})
 
 # name: (screen, before it loads, after it loads, over the game?)
@@ -57,6 +59,10 @@ shots = {
     "game-problem": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "chiaki", "sessionError", ["Session stopped", "The PS5 closed the connection."]), ("set", "chiaki", {"session": None})], 0),
     "ended": ("Ended", [("set", "rentpad", {**LIVE, "phase": "over", "secondsLeft": 0})], [], 0),
     "controls": ("Controls", [], [], 0),
+    "check-run": ("PcCheck", [("set", "check", {"due": True})], [("set", "check", {"graphics": card("good", GPU), "video": card("run", "Playing a short clip")})], 0),
+    "check-good": ("PcCheck", [("set", "check", {"finished": True, "verdict": "good", "graphics": card("good", GPU), "video": card("good", "Up to 412 pictures a second"), "internet": card("good", "86 Mbps, steady")})], [], 0),
+    "check-warn": ("PcCheck", [("set", "check", {"finished": True, "verdict": "warn", "needsRestart": True, "graphics": card("good", GPU, "One of the two ways to draw doesn’t work here, so the app switched to the other."), "video": card("good", "Up to 412 pictures a second"), "internet": card("warn", "31 Mbps, but unsteady", "The picture may stutter. A cable, or sitting closer to the Wi-Fi, helps the most.")})], [], 0),
+    "check-bad": ("PcCheck", [("set", "check", {"finished": True, "verdict": "bad", "graphics": card("bad", "AMD Radeon(TM) Graphics couldn’t draw the picture", "Update your AMD driver, then check again."), "video": card("bad", "Needs working graphics first"), "internet": card("bad", "24 Mbps, but game streaming is blocked", "School, office and hotel networks often do this. Use home Wi-Fi or a phone hotspot.")})], [], 0),
     "settings": ("PlayerSettings", [("set", "settings", IN)], [], 0),
 }
 
