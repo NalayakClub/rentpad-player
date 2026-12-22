@@ -15,6 +15,7 @@ Item {
     property bool useSeparateStreamSettingsWindows: false
     Material.theme: Material.Dark
     Material.accent: RP.Theme.pink
+    Material.primary: RP.Theme.panel
     Material.background: RP.Theme.panel
     Material.foreground: RP.Theme.ink
 
