@@ -3,16 +3,27 @@ import org.streetpea.chiaking
 import rentpad.player
 import "."
 
-// PlayStation sign-in. It happens on Sony's own page in the browser; the app only needs the
-// address of the page Sony ends on, which it picks up from the clipboard by itself.
+// PlayStation sign-in, on Sony's own page in a small window that closes itself when it's done.
+// On a PC that can't show it, the normal browser does the same; the app then needs the address
+// Sony ends on, which it picks up when the player copies it.
 FocusScope {
     id: page
     property bool expired: false
-    property string stage: "start"      // start, waiting, finishing, failed
+    property string stage: "start"      // start, window, waiting, finishing, failed
+    property bool byBrowser: false      // the backup way, with the address to copy
     property string problem
 
     function begin() {
         problem = "";
+        if (!byBrowser && RentPad.openSignIn(Chiaki.psnLoginUrl()))
+            stage = "window";
+        else
+            beginInBrowser();
+    }
+    function beginInBrowser() {
+        RentPad.closeSignIn();
+        problem = "";
+        byBrowser = true;
         stage = "waiting";
         Chiaki.openPsnLink();
         RentPad.waitForSignIn();
@@ -33,16 +44,19 @@ FocusScope {
                 root.showMainView();
             } else {
                 page.stage = "failed";
-                page.problem = "PlayStation didn’t accept that sign-in. The address only works once and for a short time, so please sign in again.";
+                page.problem = page.byBrowser ? "PlayStation didn’t accept that sign-in. The address only works once and for a short time, so please sign in again."
+                    : "PlayStation didn’t accept that sign-in. Please try once more.";
             }
         });
     }
-    Component.onDestruction: RentPad.stopWaitingForSignIn()
+    Component.onDestruction: { RentPad.stopWaitingForSignIn(); RentPad.closeSignIn(); }
     Keys.onEscapePressed: root.showMainView()
 
     Connections {
         target: RentPad
         function onSignInAddressFound(address) { page.finish(address); }
+        function onSignInDismissed() { if (page.stage === "window") page.stage = "start"; }
+        function onSignInFailed() { page.beginInBrowser(); }
     }
 
     Backdrop { anchors.fill: parent; energy: page.stage === "finishing" ? 1 : 0.3 }
@@ -64,14 +78,25 @@ FocusScope {
                 Txt { width: parent.width; heading: true; font.pixelSize: 58; lineHeight: 0.92; text: page.expired ? "Sign in again" : "Sign in to PlayStation" }
                 Txt { width: parent.width; font.pixelSize: 18; color: Theme.muted; lineHeight: 1.25
                     text: page.expired ? "PlayStation signed this PC out. Sign in once more to keep playing."
-                        : "Use the same account the host added to their PS5. You sign in on Sony’s own page, so RentPad never sees your password." }
+                        : "Use the same account the host added to their PS5. You sign in on Sony’s own page. RentPad doesn’t read or keep your password." }
                 Txt { width: parent.width; font.pixelSize: 16; color: Theme.amber; visible: text; text: page.problem }
                 Item { width: 1; height: 6 }
                 Btn {
                     kind: "solid"; size: 20; focus: true
                     enabled: page.stage !== "finishing"
-                    text: page.stage === "finishing" ? "Signing you in…" : page.stage === "waiting" ? "Open the page again" : "Open Sony’s sign-in page"
+                    text: page.stage === "finishing" ? "Signing you in…" : page.stage === "waiting" ? "Open the page again" : page.stage === "window" ? "Start again" : page.byBrowser ? "Open Sony’s sign-in page" : "Sign in"
                     onClicked: page.begin()
+                }
+                Btn {
+                    kind: "bare"; size: 15
+                    visible: page.stage !== "finishing"
+                    text: page.byBrowser ? "Sign in here in the app instead" : "Use my browser instead"
+                    onClicked: {
+                        if (!page.byBrowser) { page.beginInBrowser(); return; }
+                        RentPad.stopWaitingForSignIn();
+                        page.byBrowser = false;
+                        page.begin();
+                    }
                 }
             }
         }
@@ -81,7 +106,10 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 14
             Repeater {
-                model: [
+                model: !page.byBrowser ? [
+                    { t: "Sign in on Sony’s page", d: "It opens in a small window. The top of it shows Sony’s address." },
+                    { t: "That’s it", d: "The window closes by itself and you’re ready to play." }
+                ] : [
                     { t: "Sign in on Sony’s page", d: "It opens in your browser." },
                     { t: "Wait for the plain page", d: "It may be blank or just say “redirect”. That’s right, you’re done there." },
                     { t: "Copy its address", d: "Click the address bar, then press Ctrl + C. This window carries on by itself." }

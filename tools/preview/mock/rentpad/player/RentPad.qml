@@ -30,6 +30,11 @@ QtObject {
     signal bookingChanged()
     signal linkReceived()
     signal signInAddressFound(string address)
+    signal signInDismissed()
+    signal signInFailed()
+    property bool ownWindow: true
+    function openSignIn(url) { calls.push("window " + url); return ownWindow; }
+    function closeSignIn() { calls.push("closeWindow"); }
     function waitForSignIn() { calls.push("wait"); }
     function stopWaitingForSignIn() { calls.push("stopWait"); }
     function clipboardText() { return ""; }

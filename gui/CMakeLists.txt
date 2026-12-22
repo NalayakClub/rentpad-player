@@ -92,6 +92,15 @@ elseif(WIN32)
 		include/windowsWakeSleep.h
 		src/windowsWakeSleep.cpp
 	)
+	# Sony's sign-in page in our own window. The loader is Microsoft's; the browser itself is part of Windows.
+	find_path(WEBVIEW2_INCLUDE_DIR WebView2.h)
+	find_file(WEBVIEW2_LOADER WebView2Loader.dll HINTS "${WEBVIEW2_INCLUDE_DIR}/../bin")
+	if(WEBVIEW2_INCLUDE_DIR AND WEBVIEW2_LOADER)
+		set(RENTPAD_WEBVIEW2 ON)
+		list(APPEND SOURCE_FILES include/signinwindow.h src/signinwindow.cpp)
+	else()
+		message(WARNING "WebView2 not found: signing in will use the normal browser")
+	endif()
 endif()
 
 add_executable(chiaki WIN32
@@ -122,6 +131,10 @@ endif()
 if (${Qt6WebEngineQuick_FOUND})
 	target_link_libraries(chiaki Qt::WebEngineQuick)
 	target_compile_definitions(chiaki PRIVATE CHIAKI_HAVE_WEBENGINE)
+endif()
+if(RENTPAD_WEBVIEW2)
+	target_compile_definitions(chiaki PRIVATE RENTPAD_HAVE_WEBVIEW2)
+	target_link_libraries(chiaki "${WEBVIEW2_LOADER}" ole32)
 endif()
 target_link_libraries(chiaki SDL2::SDL2)
 if(CHIAKI_ENABLE_SPEEX)

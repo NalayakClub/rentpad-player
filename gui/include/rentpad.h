@@ -7,12 +7,16 @@
 #define RENTPAD_H
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QTimer>
 #include <QUrl>
 #include <QVariantList>
 
 class QLocalServer;
+#ifdef RENTPAD_HAVE_WEBVIEW2
+#include <signinwindow.h>
+#endif
 
 namespace rentpad
 {
@@ -86,6 +90,11 @@ public:
 	Q_INVOKABLE void openSessionRoom() const;
 	Q_INVOKABLE void openSite(const QString &path) const;
 
+	// Shows Sony's sign-in page in our own window. False when this PC can't; the browser and
+	// clipboard way below still works then.
+	Q_INVOKABLE bool openSignIn(const QUrl &page);
+	Q_INVOKABLE void closeSignIn();
+
 	// Watches the clipboard for Sony's finished sign-in address, only while the
 	// sign-in screen is waiting for it.
 	Q_INVOKABLE void waitForSignIn();
@@ -104,6 +113,8 @@ signals:
 	void timeUp();
 	void waitingForSignInChanged();
 	void signInAddressFound(const QString &address);
+	void signInDismissed();
+	void signInFailed();
 	void keysChanged();
 	void reduceMotionChanged();
 	void linkReceived();
@@ -120,6 +131,9 @@ private:
 	QTimer second_timer;
 	QTimer clipboard_timer;
 	QLocalServer *server = nullptr;
+#ifdef RENTPAD_HAVE_WEBVIEW2
+	QPointer<SignInWindow> sign_in_window;
+#endif
 };
 
 #endif // RENTPAD_H

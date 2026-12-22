@@ -39,6 +39,7 @@ jobs:
             libdovi:p meson:p miniupnpc:p gcc:p nasm:p ninja:p openssl:p opus:p pkgconf:p protobuf:p
             python:p python-psutil:p python-glad:p python-jinja:p python-pip:p python-protobuf:p
             qt6-base:p qt6-declarative:p qt6-svg:p shaderc:p speexdsp:p spirv-cross:p vulkan:p vulkan-headers:p
+            webview2-loader:p
 
       - name: Build libplacebo
         run: scripts/build-libplacebo-windows.sh
@@ -76,6 +77,8 @@ jobs:
         run: |
           cp COPYING app/COPYING.txt 2>/dev/null || true
           cp -r LICENSES app/
+          cp /ucrt64/share/licenses/webview2-loader/LICENSE app/LICENSES/WebView2Loader.txt
+          test -f app/WebView2Loader.dll
           printf '%s\r\n' "RentPad Player is free software under the GNU AGPL v3, based on chiaki-ng and Chiaki." \
             "Not made or approved by Sony." "" \
             "Source for this exact build: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" > app/SOURCE.txt

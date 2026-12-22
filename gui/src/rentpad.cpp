@@ -16,6 +16,7 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QUrlQuery>
+#include <QWindow>
 
 #include <algorithm>
 
@@ -244,6 +245,43 @@ void RentPad::openSite(const QString &path) const
 {
 	static const QRegularExpression path_format(QStringLiteral("\\A/[a-z0-9/-]{0,60}\\z"));
 	QDesktopServices::openUrl(QUrl(site + (path_format.match(path).hasMatch() ? path : QStringLiteral("/"))));
+}
+
+bool RentPad::openSignIn(const QUrl &page)
+{
+#ifdef RENTPAD_HAVE_WEBVIEW2
+	closeSignIn();
+	QPointer<QWindow> owner = QGuiApplication::focusWindow();
+	auto *window = new SignInWindow(page, QString::fromStdString(PSNAuth::REDIRECT_PAGE), owner);
+	sign_in_window = window;
+	const auto close = [this, window, owner]() {
+		if(sign_in_window == window)
+			closeSignIn();
+		if(owner)
+			owner->requestActivate();
+	};
+	connect(window, &SignInWindow::finished, this, [this, close](const QString &address) { const QString copy = address; close(); emit signInAddressFound(copy); });
+	connect(window, &SignInWindow::dismissed, this, [this, close]() { close(); emit signInDismissed(); });
+	connect(window, &SignInWindow::failed, this, [this, close]() { close(); emit signInFailed(); });
+	if(window->Open())
+		return true;
+	closeSignIn();
+#else
+	Q_UNUSED(page);
+#endif
+	return false;
+}
+
+void RentPad::closeSignIn()
+{
+#ifdef RENTPAD_HAVE_WEBVIEW2
+	if(!sign_in_window)
+		return;
+	SignInWindow *window = sign_in_window;
+	sign_in_window = nullptr;
+	window->hide();
+	window->deleteLater();
+#endif
 }
 
 void RentPad::waitForSignIn()

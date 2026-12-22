@@ -23,6 +23,7 @@ Item {
         const stack = find(app, (i) => i.currentItem !== undefined && i.replaceEnter !== undefined);
         return stack && stack.currentItem ? String(stack.currentItem).split("_")[0].split("(")[0] : "none";
     }
+    function page() { return find(app, (i) => i.currentItem !== undefined && i.replaceEnter !== undefined).currentItem; }
     function check(name, got, want) { results.push((got === want ? "PASS " : "FAIL ") + name + (got === want ? "" : ": got " + got + ", wanted " + want)); }
     function called(text) { return Chiaki.calls.filter((c) => c === text).length; }
 
@@ -61,7 +62,13 @@ Item {
         () => { check("Settings opens", screen(), "PlayerSettings"); app.showSettingsDialog(); },
         () => { check("Advanced opens", screen(), "SettingsDialog"); app.closeDialog(); app.closeDialog(); },
         () => { check("Back leads home", screen(), "Home"); app.showPSNTokenDialog("", true); },
-        () => { check("Sign-in opens", screen(), "SignIn"); finished = true; }
+        () => { check("Sign-in opens", screen(), "SignIn"); page().begin(); },
+        () => { check("signing in uses our own window", page().stage + (RentPad.calls.indexOf("window https://example.test/login") >= 0), "windowtrue");
+                RentPad.signInDismissed(); },
+        () => { check("closing that window starts over", page().stage, "start"); page().begin(); RentPad.signInFailed(); },
+        () => { check("no window: the browser way takes over", page().stage + page().byBrowser + called("openPsnLink"), "waitingtrue1");
+                RentPad.signInAddressFound("https://example.test/redirect?code=1"); },
+        () => { check("the address finishes signing in", page().stage + called("auth"), "finishing1"); finished = true; }
     ]
     Timer {
         interval: 450; repeat: true; running: !flow.finished

@@ -60,6 +60,7 @@ QtObject {
     function stopSession(sleep) { log("stop", sleep); session = null; }
     function psnCancel(t) { log("cancel"); }
     function enterPin(p) { log("pin", p); }
+    function psnLoginUrl() { return "https://example.test/login"; }
     function openPsnLink() { log("openPsnLink"); return ""; }
     function checkPsnRedirectURL(u) { return String(u).startsWith("https://example.test/redirect"); }
     function initPsnAuth(u, cb) { log("auth"); }

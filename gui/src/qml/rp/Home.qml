@@ -144,7 +144,7 @@ FocusScope {
                     Check { ok: Chiaki.controllers.length > 0 || Chiaki.settings.keyboardEnabled; label: Chiaki.controllers.length ? (Chiaki.controllers[0].name || "Controller") + " connected" : "Keyboard and mouse ready"; action: Chiaki.controllers.length ? "" : "See the keys"; onAct: root.showControls() }
                     Txt {
                         width: Math.min(parent.width, 460); visible: home.searching; font.pixelSize: 15; color: Theme.faint
-                        text: "It shows up after the host adds your account to their PS5 and turns on Remote Play."
+                        text: "It shows up once your account is a user on the host’s PS5 (a guest doesn’t count) and Remote Play is on there."
                     }
                 }
             }
