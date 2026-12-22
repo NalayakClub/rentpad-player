@@ -39,6 +39,7 @@ Rectangle {
     Repeater {
         model: 12
         Mark {
+            blend: true
             id: mote
             required property int index
             readonly property real seed: (index * 0.618) % 1

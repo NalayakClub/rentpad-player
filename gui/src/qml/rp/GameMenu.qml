@@ -8,6 +8,8 @@ FocusScope {
     id: menu
     property bool leaving: false
     property bool active: false
+    readonly property bool tight: height < 740     // small windows: everything still has to fit
+    readonly property real edge: tight ? 22 : 34
     signal closed()
     signal leaveChosen()
     onActiveChanged: if (active) (leaving ? stay : resume).forceActiveFocus()
@@ -30,17 +32,17 @@ FocusScope {
         property string name
         default property alias control: box.data
         width: parent ? parent.width : 0
-        height: Math.max(44, box.childrenRect.height)
+        height: Math.max(menu.tight ? 36 : 44, box.childrenRect.height)
         Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; text: parent.name; wrapMode: Text.NoWrap }
         Item { id: box; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: childrenRect.width; height: childrenRect.height }
     }
 
     Column {
         visible: !menu.leaving
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 34 }
-        spacing: 14
+        anchors { left: parent.left; right: parent.right; top: parent.top; margins: menu.edge }
+        spacing: menu.tight ? 6 : 14
         Txt { font.pixelSize: 15; color: Theme.muted; text: RentPad.hasBooking ? (RentPad.game || "Your session") : "Playing on " + (root.lastConsole || "PS5"); width: parent.width; elide: Text.ElideRight; maximumLineCount: 1 }
-        Txt { visible: RentPad.hasBooking; heading: true; font.pixelSize: 76; font.features: ({ "tnum": 1 }); lineHeight: 0.9; color: RentPad.secondsLeft <= 600 ? Theme.amber : Theme.ink; text: Theme.clock(RentPad.secondsLeft) }
+        Txt { visible: RentPad.hasBooking; heading: true; font.pixelSize: menu.tight ? 50 : 76; font.features: ({ "tnum": 1 }); lineHeight: 0.9; color: RentPad.secondsLeft <= 600 ? Theme.amber : Theme.ink; text: Theme.clock(RentPad.secondsLeft) }
         Rectangle {
             visible: RentPad.hasBooking
             width: parent.width; height: 6; radius: 3; color: Theme.panelHigh
@@ -59,7 +61,7 @@ FocusScope {
             readonly property real loss: Chiaki.session && isFinite(Chiaki.session.averagePacketLoss) ? Chiaki.session.averagePacketLoss : 0
             text: !Chiaki.session ? "" : loss > 0.03 ? "Your connection is dropping data. Moving closer to the Wi-Fi or using a cable helps." : "Connection is good, " + Chiaki.session.measuredBitrate.toFixed(0) + " Mbps" }
     }
-    Btn { visible: !menu.leaving; anchors { left: parent.left; bottom: parent.bottom; margins: 34 } danger: true; size: 16; text: "Leave the game"; onClicked: menu.leaving = true }
+    Btn { visible: !menu.leaving; anchors { left: parent.left; bottom: parent.bottom; margins: menu.edge } danger: true; size: menu.tight ? 14 : 16; text: "Leave the game"; onClicked: menu.leaving = true }
 
     Column {
         visible: menu.leaving

@@ -141,6 +141,7 @@ FocusScope {
         ]
         Glaze { anchors.fill: parent; radius: 54 * portal.unit; upright: true; from: "#ff7a55"; to: "#d8246a" }
         Mark {
+            blend: tile.opacity < 1
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: 3 * portal.unit
             width: 92 * portal.unit

@@ -27,6 +27,8 @@ QtObject {
     signal tick()
     signal minutesLeft(int minutes)
     signal timeUp()
+    signal bookingChanged()
+    signal linkReceived()
     signal signInAddressFound(string address)
     function waitForSignIn() { calls.push("wait"); }
     function stopWaitingForSignIn() { calls.push("stopWait"); }

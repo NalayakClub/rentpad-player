@@ -6,6 +6,10 @@ Item {
     id: mark
     property color tint: "white"
     property bool hollow: false
+    // Set when the mark is see-through, so its outline and fill blend as one
+    property bool blend: false
+    layer.enabled: blend && width > 0
+    layer.smooth: true
     Shape {
         width: 40
         height: 40
