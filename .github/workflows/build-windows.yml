@@ -1,0 +1,80 @@
+name: Build RentPad Player (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'tools/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Windows x64
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Keep line endings
+        shell: pwsh
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: mingw64
+          update: true
+          install: git diffutils make unzip zip
+          pacboy: >-
+            ca-certificates:p cc:p cmake:p curl:p fast_float:p fftw:p json-c:p libevent:p lcms2:p
+            libdovi:p meson:p miniupnpc:p gcc:p nasm:p ninja:p openssl:p opus:p pkgconf:p protobuf:p
+            python:p python-psutil:p python-glad:p python-jinja:p python-pip:p python-protobuf:p
+            qt6-base:p qt6-declarative:p qt6-svg:p shaderc:p speexdsp:p spirv-cross:p vulkan:p vulkan-headers:p
+
+      - name: Build libplacebo
+        run: scripts/build-libplacebo-windows.sh
+
+      - name: Get FFmpeg
+        run: |
+          F=ffmpeg-n9.0-latest-win64-gpl-shared-9.0
+          curl -fLO "https://github.com/streetpea/FFmpeg-Builds/releases/download/latest/$F.zip"
+          unzip -q "$F.zip"
+          cp -a "$F/bin/." /mingw64/bin
+          cp -a "$F/include/." /mingw64/include
+          cp -a "$F/lib/." /mingw64/lib
+
+      - name: Build SDL and hidapi
+        run: |
+          INSTALL_PREFIX=/mingw64 scripts/build-sdl2-compat.sh .
+          INSTALL_PREFIX=/mingw64 scripts/build-hidapi.sh .
+          cp /mingw64/lib/pkgconfig/sdl2-compat.pc /mingw64/lib/pkgconfig/sdl2.pc
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCHIAKI_ENABLE_CLI=OFF
+
+      - name: Build
+        run: cmake --build build --target chiaki
+
+      - name: Test the keyboard and mouse logic
+        run: |
+          cmake --build build --target chiaki-kbmprofile-test
+          ./build/gui/chiaki-kbmprofile-test.exe
+
+      - name: Collect the app folder
+        run: ./scripts/deploy-windows-msys2.sh app build/gui/chiaki.exe "$PWD/build/third-party/cpp-steam-tools" /mingw64 gui/src/qml
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RentPad-Player-portable
+          path: app
+          if-no-files-found: error
+          retention-days: 14
