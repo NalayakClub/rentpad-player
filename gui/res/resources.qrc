@@ -38,8 +38,8 @@
     <file alias="fonts/Barlow-Medium.ttf">rentpad/fonts/Barlow-Medium.ttf</file>
     <file alias="fonts/Barlow-SemiBold.ttf">rentpad/fonts/Barlow-SemiBold.ttf</file>
     <file alias="fonts/Barlow-Bold.ttf">rentpad/fonts/Barlow-Bold.ttf</file>
-    <file alias="fonts/BarlowCondensed-SemiBold.ttf">rentpad/fonts/BarlowCondensed-SemiBold.ttf</file>
-    <file alias="fonts/BarlowCondensed-Bold.ttf">rentpad/fonts/BarlowCondensed-Bold.ttf</file>
+    <file alias="fonts/RentPadDisplay-SemiBold.ttf">rentpad/fonts/RentPadDisplay-SemiBold.ttf</file>
+    <file alias="fonts/RentPadDisplay-Bold.ttf">rentpad/fonts/RentPadDisplay-Bold.ttf</file>
     <file alias="fonts/OFL.txt">rentpad/fonts/OFL.txt</file>
   </qresource>
 </RCC>

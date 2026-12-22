@@ -5,6 +5,7 @@
 
 #include <QMutex>
 #include <QAtomicInteger>
+#include <QTimer>
 #include <QWindow>
 #include <QQuickWindow>
 #include <QLoggingCategory>
@@ -445,6 +446,7 @@ private:
     qint64 quick_begin_wait_last_us = 0;
     int quick_render_skip_next = 0;
     QAtomicInteger<int> update_pending = 0;
+    QTimer *menu_frame_timer = nullptr;
     QAtomicInteger<int> schedule_frame_mixer_active = 0;
     double source_frame_interval_ms = 16.6667;
     double stream_configured_frame_interval_ms = 16.6667;

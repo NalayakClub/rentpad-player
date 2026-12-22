@@ -25,8 +25,8 @@ QtObject {
     readonly property string display: displayBold.name
     readonly property string body: bodyMedium.name
 
-    property FontLoader displayBold: FontLoader { source: "qrc:/rentpad/fonts/BarlowCondensed-Bold.ttf" }
-    property FontLoader displaySemi: FontLoader { source: "qrc:/rentpad/fonts/BarlowCondensed-SemiBold.ttf" }
+    property FontLoader displayBold: FontLoader { source: "qrc:/rentpad/fonts/RentPadDisplay-Bold.ttf" }
+    property FontLoader displaySemi: FontLoader { source: "qrc:/rentpad/fonts/RentPadDisplay-SemiBold.ttf" }
     property FontLoader bodyMedium: FontLoader { source: "qrc:/rentpad/fonts/Barlow-Medium.ttf" }
     property FontLoader bodySemi: FontLoader { source: "qrc:/rentpad/fonts/Barlow-SemiBold.ttf" }
     property FontLoader bodyBold: FontLoader { source: "qrc:/rentpad/fonts/Barlow-Bold.ttf" }

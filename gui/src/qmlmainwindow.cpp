@@ -5321,6 +5321,15 @@ renderer_backend_ready:
         quick_render->moveToThread(render_thread);
     }
 
+    // Only video is paced further down. Without this, animated menus would be drawn as fast as
+    // the PC can manage and keep more than a whole core busy.
+    menu_frame_timer = new QTimer(this);
+    menu_frame_timer->setSingleShot(true);
+    menu_frame_timer->setTimerType(Qt::PreciseTimer);
+    connect(menu_frame_timer, &QTimer::timeout, this, [this]() {
+        scheduleUpdate(true, UpdateRequestReason::Unknown);
+    });
+
     connect(quick_render, &QQuickRenderControl::sceneChanged, this, [this]() {
         armQuickNeedSync("sceneChanged");
         scheduleUpdate(render_backend != RenderBackend::OpenGL, UpdateRequestReason::SceneChanged);
@@ -5472,6 +5481,16 @@ void QmlMainWindow::scheduleUpdate(bool force, UpdateRequestReason reason)
 {
     if (QThread::currentThread() != QGuiApplication::instance()->thread()) {
         QMetaObject::invokeMethod(this, [this, force, reason]() { scheduleUpdate(force, reason); }, Qt::QueuedConnection);
+        return;
+    }
+
+    if (menu_frame_timer && (stream_session_active.loadAcquire() == 0 || !has_video) &&
+        (reason == UpdateRequestReason::SceneChanged || reason == UpdateRequestReason::RenderRequested)) {
+        if (!menu_frame_timer->isActive()) {
+            const qint64 interval_us = (windowStates() & Qt::WindowMinimized) ? 100000 : 16667;
+            const qint64 since_us = static_cast<qint64>(chiaki_time_now_monotonic_us()) - last_update_us;
+            menu_frame_timer->start(static_cast<int>(qBound<qint64>(0, (interval_us - since_us) / 1000, 100)));
+        }
         return;
     }
 
