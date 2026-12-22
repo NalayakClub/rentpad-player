@@ -382,6 +382,13 @@ class Settings : public QObject
 		// crashed inside the Vulkan driver or a Vulkan layer can be told apart on the next one
 		bool GetVulkanStartupPending() const { return settings.value("settings/vulkan_startup_pending", false).toBool(); }
 		void SetVulkanStartupPending(bool pending) { settings.setValue("settings/vulkan_startup_pending", pending); }
+		// How many launches in a row ended before Vulkan showed a frame
+		int GetVulkanStartupFailures() const { return settings.value("settings/vulkan_startup_failures", 0).toInt(); }
+		void SetVulkanStartupFailures(int failures) { settings.setValue("settings/vulkan_startup_failures", failures); }
+		// Set to the renderer while its first video picture goes to the graphics driver, and
+		// cleared soon after. Still set at the next launch: that driver crashed on it.
+		QString GetFirstPictureRenderer() const { return settings.value("settings/first_picture_renderer").toString(); }
+		void SetFirstPictureRenderer(const QString &renderer) { settings.setValue("settings/first_picture_renderer", renderer); }
 		void Sync();
 
 		float GetZoomFactor() const;

@@ -42,6 +42,16 @@ int main(int argc, char *argv[]) { return real_main(argc, argv); }
 #include <QMap>
 #include <QSurfaceFormat>
 
+#if defined(Q_OS_WIN)
+// On laptops with two graphics cards, ask for the stronger one. OpenGL otherwise runs on the
+// built-in one, where old AMD drivers crash on the first video picture.
+extern "C"
+{
+__declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+#endif
+
 Q_DECLARE_METATYPE(ChiakiLogLevel)
 Q_DECLARE_METATYPE(ChiakiRegistEventType)
 
@@ -64,6 +74,7 @@ static const QMap<QString, CLICommand> cli_commands = {
 
 int RunStream(QGuiApplication &app, const StreamSessionConnectInfo &connect_info);
 int RunMain(QGuiApplication &app, Settings *settings, bool exit_app_on_stream_exit);
+int RunGraphicsCheck(QGuiApplication &app, Settings *settings);
 
 int real_main(int argc, char *argv[])
 {
@@ -196,6 +207,9 @@ int real_main(int argc, char *argv[])
 	QCommandLineOption opengl_option("opengl", "Switch the renderer to OpenGL from now on, for systems where Vulkan shows a blank window or crashes (switch back under Settings > Video > Renderer Backend).");
 	parser.addOption(opengl_option);
 
+	QCommandLineOption check_graphics_option("check-graphics", "Show one test picture the way a session does, then close. Finishes with 0 when this PC's graphics driver can take it.");
+	parser.addOption(check_graphics_option);
+
 	parser.process(app);
 	QStringList args = parser.positionalArguments();
 
@@ -217,6 +231,9 @@ int real_main(int argc, char *argv[])
 		active_settings->SetVulkanStartupPending(false);
 		active_settings->Sync();
 	}
+
+	if(parser.isSet(check_graphics_option))
+		return RunGraphicsCheck(app, use_alt_settings ? &alt_settings : &settings);
 
 	// Opened from rentpad.in, or opened again while it is already running
 	const QString link = !args.isEmpty() && args[0].startsWith(QLatin1String("rentpad:"), Qt::CaseInsensitive) ? args[0] : QString();
@@ -361,6 +378,15 @@ int RunMain(QGuiApplication &app, Settings *settings, bool exit_app_on_stream_ex
 {
 	QmlMainWindow main_window(settings, exit_app_on_stream_exit);
 	main_window.show();
+	return app.exec();
+}
+
+int RunGraphicsCheck(QGuiApplication &app, Settings *settings)
+{
+	QmlMainWindow main_window(settings, false);
+	main_window.show();
+	QTimer::singleShot(2000, &main_window, [&main_window]() { main_window.presentStartupWarmupFrame(1920, 1080, false); });
+	QTimer::singleShot(5000, &app, &QGuiApplication::quit);
 	return app.exec();
 }
 

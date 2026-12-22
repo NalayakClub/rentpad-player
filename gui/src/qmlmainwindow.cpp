@@ -2561,6 +2561,7 @@ QmlMainWindow::QmlMainWindow(const StreamSessionConnectInfo &connect_info)
 QmlMainWindow::~QmlMainWindow()
 {
     Q_ASSERT(!placebo_swapchain);
+    clearFirstPictureMark();
 
     // A normal exit isn't a crash, whether or not Vulkan showed a frame or the queued clear ran
     if (settings && render_backend == RenderBackend::Vulkan) {
@@ -2800,6 +2801,11 @@ void QmlMainWindow::presentStartupWarmupFrame(unsigned width, unsigned height, b
     AVFrame *frame = make_startup_warmup_frame(width, height, hdr, render_backend == RenderBackend::OpenGL);
     if (!frame)
         return;
+    if (settings) {
+        settings->SetFirstPictureRenderer(render_backend == RenderBackend::Vulkan ? QStringLiteral("vulkan") : QStringLiteral("opengl"));
+        settings->Sync();
+        QTimer::singleShot(4000, this, &QmlMainWindow::clearFirstPictureMark);
+    }
     startup_warmup_preserve_next_session_change = true;
     startup_warmup_frame_active = true;
     ChiakiFfmpegFrame warmup_frame = {
@@ -2810,6 +2816,14 @@ void QmlMainWindow::presentStartupWarmupFrame(unsigned width, unsigned height, b
     };
     presentFrame(warmup_frame, 0);
     startup_warmup_frame_active = false;
+}
+
+void QmlMainWindow::clearFirstPictureMark()
+{
+    if (!settings || settings->GetFirstPictureRenderer().isEmpty())
+        return;
+    settings->SetFirstPictureRenderer(QString());
+    settings->Sync();
 }
 
 void QmlMainWindow::armVerbosePlaceboQuietWindow()
@@ -4859,10 +4873,24 @@ void QmlMainWindow::doneOpenGLContextCurrent()
     }, Qt::BlockingQueuedConnection);
 }
 
+static QString rendererName(RenderBackend backend)
+{
+    return backend == RenderBackend::Vulkan ? QStringLiteral("vulkan") : QStringLiteral("opengl");
+}
+
 void QmlMainWindow::init(Settings *settings, bool exit_app_on_stream_exit)
 {
     bypass_frame_queue = settings->GetDirectFrameMapping();
     render_backend = settings->GetRenderBackend();
+    if (settings->GetFirstPictureRenderer() == rendererName(render_backend)) {
+        // The driver crashed on the first video picture last time, so use the other renderer
+        render_backend = render_backend == RenderBackend::Vulkan ? RenderBackend::OpenGL : RenderBackend::Vulkan;
+        qCWarning(chiakiGui) << "The last session crashed while showing its first picture, switching to" << rendererName(render_backend);
+        settings->SetRenderBackend(render_backend);
+        settings->SetVulkanStartupPending(false);
+        settings->SetVulkanStartupFailures(0);
+    }
+    settings->SetFirstPictureRenderer(QString());
     setSurfaceType(render_backend == RenderBackend::Vulkan ? QWindow::VulkanSurface : QWindow::OpenGLSurface);
     qparams = {};
     qparams.drift_compensation = 1e-3;
@@ -4977,9 +5005,13 @@ void QmlMainWindow::init(Settings *settings, bool exit_app_on_stream_exit)
             goto renderer_backend_ready;
         }
 
-        if (settings->GetVulkanStartupPending()) {
-            // The last launch closed before Vulkan showed a frame, which is how a crash inside the
-            // Vulkan driver or a third-party Vulkan layer looks; keep OpenGL until switched back
+        if (settings->GetVulkanStartupPending())
+            settings->SetVulkanStartupFailures(settings->GetVulkanStartupFailures() + 1);
+        if (settings->GetVulkanStartupFailures() >= 2) {
+            // Two launches in a row closed before Vulkan showed a frame, which is how a crash inside
+            // the Vulkan driver or a third-party Vulkan layer looks; keep OpenGL until switched back.
+            // Once can simply be the player closing the app early, so that isn't enough.
+            settings->SetVulkanStartupFailures(0);
             settings->SetRenderBackend(RenderBackend::OpenGL);
             fallbackToOpenGL(tr("RentPad Player closed while starting Vulkan last time, so it now uses OpenGL. "
                                 "You can switch back under Settings > Video > Renderer Backend."));
@@ -6444,6 +6476,7 @@ void QmlMainWindow::confirmVulkanStartup()
         return;
     QMetaObject::invokeMethod(this, [this]() {
         settings->SetVulkanStartupPending(false);
+        settings->SetVulkanStartupFailures(0);
         settings->Sync();
     }, Qt::QueuedConnection);
 }
