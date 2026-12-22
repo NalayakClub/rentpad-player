@@ -309,31 +309,35 @@ static void TestFlightStick()
 	PadOutput out;
 	// a tap is a small pull, holding it pulls all the way
 	for(int i = 0; i < 20; i++)
-		s.Update(4.0, Holding({ Action::LsDown }), 0.006);
+		s.Update(4.0, Holding({ Action::LsDown }), 0.006, 0.45);
 	CHECK(s.Y() > 0.1 && s.Y() < 0.3 && s.X() == 0.0);
 	for(int i = 0; i < 100; i++)
-		s.Update(4.0, Holding({ Action::LsDown }), 0.006);
+		s.Update(4.0, Holding({ Action::LsDown }), 0.006, 0.45);
 	s.Output(&out, 0.12);
 	CHECK(s.Y() == 1.0 && out.left_y == 32767 && out.left_x == 0);
 	for(int i = 0; i < 50; i++)
-		s.Update(4.0, Holding({}), 0.006);
+		s.Update(4.0, Holding({}), 0.006, 0.45);
 	s.Output(&out, 0.12);
 	CHECK(s.Y() == 0.0 && out.left_y == 0);
 
 	// pulling the mouse back climbs, and keeps climbing for a while after the hand stops
 	s.AddMouse(0.0, 120.0);
-	s.Update(4.0, Holding({}), 0.006);
+	s.Update(4.0, Holding({}), 0.006, 0.45);
 	CHECK(s.Y() > 0.65 && s.Y() < 0.8);
 	for(int i = 0; i < 125; i++)
-		s.Update(4.0, Holding({}), 0.006);
+		s.Update(4.0, Holding({}), 0.006, 0.45);
 	CHECK(s.Y() > 0.35);
 	for(int i = 0; i < 1000; i++)
-		s.Update(4.0, Holding({}), 0.006);
+		s.Update(4.0, Holding({}), 0.006, 0.45);
 	CHECK(s.Y() == 0.0);
 	s.AddMouse(-9000.0, 0.0);
-	s.Update(4.0, Holding({}), 0.006);
+	s.Update(4.0, Holding({}), 0.006, 0.45);
 	s.Output(&out, 0.12);
 	CHECK(out.left_x == -32767);
+	s.Reset();
+	for(int i = 0; i < 200; i++)
+		s.Update(4.0, Holding({ Action::LsDown, Action::Walk }), 0.006, 0.45);
+	CHECK(std::fabs(s.Y() - 0.45) < 1e-9);
 }
 
 // Plays R2 trigger types over time, as { from this ms, type }, and says which keys were on at the end

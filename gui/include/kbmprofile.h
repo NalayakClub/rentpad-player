@@ -184,7 +184,8 @@ class FlightStick
 		void Reset() { *this = FlightStick(); }
 		void AddMouse(double dx, double dy) { mouse_x += dx; mouse_y += dy; }
 		// Returns true if the stick moved. +y is back, towards the player: nose up.
-		bool Update(double dt_ms, const std::array<bool, ActionCount> &held, double mouse_gain);
+		// walk_scale is how far keys lean it while the "walk" key is held.
+		bool Update(double dt_ms, const std::array<bool, ActionCount> &held, double mouse_gain, double walk_scale);
 		void Output(PadOutput *out, double deadzone) const;
 		double X() const { return x; }
 		double Y() const { return y; }

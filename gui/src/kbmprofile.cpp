@@ -425,12 +425,13 @@ void StickPair::Output(PadOutput *out) const
 	out->right_y = ToAxis(right_y);
 }
 
-bool FlightStick::Update(double dt_ms, const std::array<bool, ActionCount> &held, double mouse_gain)
+bool FlightStick::Update(double dt_ms, const std::array<bool, ActionCount> &held, double mouse_gain, double walk_scale)
 {
 	static constexpr double to_edge_ms = 400.0, to_middle_ms = 150.0, mouse_return_ms = 900.0;
 	const double dt = std::clamp(dt_ms, 0.0, 50.0);
 	const auto lean = [&](double *at, Action plus, Action minus) {
-		const double to = (held[static_cast<size_t>(plus)] ? 1.0 : 0.0) - (held[static_cast<size_t>(minus)] ? 1.0 : 0.0);
+		const double reach = held[static_cast<size_t>(Action::Walk)] ? walk_scale : 1.0;
+		const double to = (held[static_cast<size_t>(plus)] ? reach : 0.0) - (held[static_cast<size_t>(minus)] ? reach : 0.0);
 		// Letting go, or changing direction, is quicker than leaning over
 		const double step = dt / (to == 0.0 || to * *at < 0.0 ? to_middle_ms : to_edge_ms);
 		*at = *at < to ? std::min(to, *at + step) : std::max(to, *at - step);

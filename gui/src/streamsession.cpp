@@ -1258,7 +1258,7 @@ void StreamSession::KbmTick()
 	}
 	if(KbmFlying())
 	{
-		const bool moved = kbm_flight.Update(passed, kbm_held, kbm_aim.Config().PairGain());
+		const bool moved = kbm_flight.Update(passed, kbm_held, kbm_aim.Config().PairGain(), kbm_aim.Config().walk_scale);
 		if(moved)
 		{
 			kbm_sticks_dirty = true;
