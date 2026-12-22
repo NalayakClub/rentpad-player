@@ -1,0 +1,2 @@
+module rentpad.player
+singleton RentPad 1.0 RentPad.qml

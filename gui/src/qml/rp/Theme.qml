@@ -1,6 +1,6 @@
 pragma Singleton
 import QtQuick
-import in.rentpad.player
+import rentpad.player
 
 // RentPad Player's look: the site's night purple with its pink play button as the light source.
 QtObject {

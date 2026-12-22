@@ -124,12 +124,13 @@ FocusScope {
     }
 
     // The button itself: the logo's rounded square, leaning towards the pointer
-    Rectangle {
+    Item {
         id: tile
+        opacity: portal.ready || portal.busy ? 1 : 0.5
+        Behavior on opacity { NumberAnimation { duration: Theme.medium } }
         anchors.centerIn: parent
         width: 190 * portal.unit
         height: width
-        radius: 54 * portal.unit
         readonly property real leanX: hover.containsMouse && Theme.motion ? (hover.mouseX / hover.width - 0.5) : 0
         readonly property real leanY: hover.containsMouse && Theme.motion ? (hover.mouseY / hover.height - 0.5) : 0
         scale: hover.pressed ? 0.94 : hover.containsMouse && portal.ready ? 1.05 : 1
@@ -138,13 +139,7 @@ FocusScope {
             Rotation { origin.x: tile.width / 2; origin.y: tile.height / 2; axis { x: 0; y: 1; z: 0 } angle: tile.leanX * 26; Behavior on angle { NumberAnimation { duration: 180 } } },
             Rotation { origin.x: tile.width / 2; origin.y: tile.height / 2; axis { x: 1; y: 0; z: 0 } angle: tile.leanY * -26; Behavior on angle { NumberAnimation { duration: 180 } } }
         ]
-        gradient: Gradient {
-            GradientStop { position: 0; color: "#ff6a5c" }
-            GradientStop { position: 0.5; color: Theme.pink }
-            GradientStop { position: 1; color: "#d8246a" }
-        }
-        border.width: portal.activeFocus ? 4 : 0
-        border.color: "white"
+        Glaze { anchors.fill: parent; radius: 54 * portal.unit; upright: true; from: "#ff7a55"; to: "#d8246a" }
         Mark {
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: 3 * portal.unit

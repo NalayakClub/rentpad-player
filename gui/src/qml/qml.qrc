@@ -2,9 +2,6 @@
   <qresource prefix="/">
     <file>qtquickcontrols2.conf</file>
     <file>Main.qml</file>
-    <file>MainView.qml</file>
-    <file>StreamView.qml</file>
-    <file>StreamMenuWindow.qml</file>
     <file>ConfirmDialog.qml</file>
     <file>RemindDialog.qml</file>
     <file>DialogView.qml</file>
@@ -18,15 +15,42 @@
     <file>ProfileDialog.qml</file>
     <file>ConsolePinDialog.qml</file>
     <file>PSNLoginDialog.qml</file>
-    <file>PSNTokenDialog.qml</file>
     <file>ControllerMappingDialog.qml</file>
     <file>AutoConnectView.qml</file>
-    <file>PsnView.qml</file>
     <file>controls/Button.qml</file>
     <file>controls/CheckBox.qml</file>
     <file>controls/ComboBox.qml</file>
     <file>controls/RadioButton.qml</file>
     <file>controls/Slider.qml</file>
     <file>controls/TextField.qml</file>
+    <file>rp/qmldir</file>
+    <file>rp/Backdrop.qml</file>
+    <file>rp/Btn.qml</file>
+    <file>rp/Connecting.qml</file>
+    <file>rp/Controls.qml</file>
+    <file>rp/Ended.qml</file>
+    <file>rp/Game.qml</file>
+    <file>rp/GameMenu.qml</file>
+    <file>rp/Glaze.qml</file>
+    <file>rp/Home.qml</file>
+    <file>rp/KeyCap.qml</file>
+    <file>rp/KeyStrip.qml</file>
+    <file>rp/Logo.qml</file>
+    <file>rp/Mark.qml</file>
+    <file>rp/Page.qml</file>
+    <file>rp/Pick.qml</file>
+    <file>rp/PinCard.qml</file>
+    <file>rp/PlayerSettings.qml</file>
+    <file>rp/Portal.qml</file>
+    <file>rp/Rise.qml</file>
+    <file>rp/Setting.qml</file>
+    <file>rp/SignIn.qml</file>
+    <file>rp/SignalLine.qml</file>
+    <file>rp/Slide.qml</file>
+    <file>rp/Switch.qml</file>
+    <file>rp/Theme.qml</file>
+    <file>rp/Tick.qml</file>
+    <file>rp/Toast.qml</file>
+    <file>rp/Txt.qml</file>
   </qresource>
 </RCC>

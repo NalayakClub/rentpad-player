@@ -472,31 +472,15 @@ DialogView {
                             id: disconnectAction
                             Layout.preferredWidth: 400
                             firstInFocusChain: true
-                            model: [qsTr("Do Nothing"), qsTr("Enter Sleep Mode"), qsTr("Ask")]
-                            currentIndex: Chiaki.settings.disconnectAction
-                            onActivated: index => Chiaki.settings.disconnectAction = index
+                            // The PS5 belongs to a host, so there is no option to put it to sleep
+                            model: [qsTr("Leave Right Away"), qsTr("Ask")]
+                            currentIndex: Chiaki.settings.disconnectAction === 0 ? 0 : 1
+                            onActivated: index => Chiaki.settings.disconnectAction = index ? 2 : 0
                         }
 
                         Label {
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("(Ask)")
-                        }
-
-                        Label {
-                            Layout.alignment: Qt.AlignRight
-                            text: qsTr("Action On Suspend:")
-                        }
-
-                        C.ComboBox {
-                            Layout.preferredWidth: 400
-                            model: [qsTr("Do Nothing"), qsTr("Enter Sleep Mode")]
-                            currentIndex: Chiaki.settings.suspendAction
-                            onActivated: index => Chiaki.settings.suspendAction = index
-                        }
-
-                        Label {
-                            Layout.alignment: Qt.AlignRight
-                            text: qsTr("(Do Nothing)")
                         }
 
                         Label {

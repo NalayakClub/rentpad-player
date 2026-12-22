@@ -139,6 +139,7 @@ public:
 
     void fullscreenTime();
     void normalTime();
+    Q_INVOKABLE void toggleFullscreen();
 
     bool isStreamWindowAdjustable() { return is_stream_window_adjustable; }
     void setStreamWindowAdjustable(bool adjustable) { is_stream_window_adjustable = adjustable; }

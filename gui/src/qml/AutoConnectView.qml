@@ -1,105 +1,59 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Controls.Material
 
 import org.streetpea.chiaking
+import rentpad.player
+import "rp" as RP
 
-Rectangle {
+// Shown while a PS5 on the same network is being woken up.
+FocusScope {
     id: view
     property bool allowClose: false
-    property bool textVisible: false
-    color: "black"
+    property string problem
+    property bool leaving: false
 
-    function stop() {
-        if (!allowClose)
+    function cancel() {
+        if (!allowClose || leaving)
             return;
+        leaving = true;
         Chiaki.stopAutoConnect();
         root.showMainView();
     }
 
-    function cancel() {
-        if(!allowClose)
-            return;
-        view.textVisible = false;
-        infoLabel.text = qsTr("Cancelling connection...");
-        failTimer.start();
-    }
-
-    Keys.onEscapePressed: view.cancel()
-
-    Shortcut {
-        sequence: "Ctrl+Q"
-        onActivated: view.cancel()
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        enabled: view.allowClose
-        acceptedButtons: Qt.RightButton
-        onClicked: view.cancel()
-    }
-
-    Label {
-        id: infoLabel
-        anchors.centerIn: parent
-        opacity: view.allowClose ? 1.0 : 0.0
-        visible: opacity
-        text: qsTr("Waiting for console...")
-
-        Behavior on opacity { NumberAnimation { duration: 250 } }
-    }
-
-    Item {
-        anchors {
-            top: parent.verticalCenter
-            left: parent.left
-            right: parent.right
-            bottom: parent.bottom
-        }
-
-        BusyIndicator {
-            id: spinner
-            anchors.centerIn: parent
-            width: 70
-            height: width
-            running: view.visible
-        }
-        Label {
-            id: closeMessageLabel
-            anchors {
-                topMargin: 30
-                top: spinner.bottom
-                horizontalCenter: spinner.horizontalCenter
-            }
-            opacity: textVisible ? 1.0: 0.0
-            visible: opacity
-            text: qsTr("Press %1 to cancel connection").arg(Chiaki.controllers.length ? (root.controllerButton("circle").includes("deck") ? "B" : "Circle") : "escape or right-click")
-        }
-    }
-
-    Timer {
-        interval: 1500
-        running: true
-        onTriggered: {
-            view.allowClose = true
-            view.textVisible = true
-        }
-    }
-
-    Timer {
-        id: failTimer
-        interval: 2000
-        running: false
-        onTriggered: view.stop();
-    }
+    Keys.onEscapePressed: cancel()
+    Shortcut { sequence: "Ctrl+Q"; onActivated: view.cancel() }
+    Timer { interval: 1500; running: true; onTriggered: view.allowClose = true }
 
     Connections {
         target: Chiaki
+        function onWakeupStartFailed() { view.problem = "The PS5 didn’t wake up"; }
+    }
 
-        function onWakeupStartFailed() {
-            view.textVisible = false;
-            infoLabel.text = qsTr("Timed out waiting for console. Exiting...");
-            failTimer.start();
+    RP.Backdrop { anchors.fill: parent; energy: view.problem ? 0 : 1 }
+    RP.Logo { x: 36; y: 26; size: 34 }
+
+    Column {
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 120, 980)
+        spacing: 26
+        RP.Txt { width: parent.width; horizontalAlignment: Text.AlignHCenter; heading: true; font.pixelSize: 56; text: view.problem || "Waking the PS5…" }
+        RP.Txt {
+            width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 18; color: RP.Theme.muted
+            text: view.problem ? "Check that it’s in rest mode and connected to the internet, then try again." : "This can take up to half a minute."
+        }
+        Item { width: 1; height: 14 }
+        RP.SignalLine {
+            width: parent.width
+            reach: view.problem ? 0.4 : 0.6
+            broken: view.problem !== ""
+            rightName: RentPad.host ? RentPad.host + "’s PS5" : root.lastConsole || "The PS5"
+        }
+        RP.Btn {
+            anchors.horizontalCenter: parent.horizontalCenter
+            kind: view.problem ? "solid" : "bare"; size: 17; focus: true
+            text: view.problem ? "Back" : "Cancel"
+            opacity: view.allowClose ? 1 : 0
+            enabled: view.allowClose
+            onClicked: view.cancel()
         }
     }
 }

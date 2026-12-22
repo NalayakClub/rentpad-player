@@ -4,6 +4,8 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 
 import org.streetpea.chiaking
+import rentpad.player
+import "rp" as RP
 
 Item {
     id: root
@@ -12,7 +14,33 @@ Item {
     readonly property bool preferSeparateStreamSettingsWindows: Chiaki.window.runtimeRendererBackend === 1 && Chiaki.session
     property bool useSeparateStreamSettingsWindows: false
     Material.theme: Material.Dark
-    Material.accent: "#00a7ff"
+    Material.accent: RP.Theme.pink
+    Material.background: RP.Theme.panel
+    Material.foreground: RP.Theme.ink
+
+    // The PS5 last pressed Play on. A new PC is paired first, then the same press carries on.
+    property string lastConsole
+    property bool autoPlay: false
+
+    function playOn(name) {
+        lastConsole = name;
+        const index = Chiaki.hosts.findIndex((h) => (h.name || h.address) === name);
+        if (index < 0) {
+            showMainView();
+            return;
+        }
+        autoPlay = !Chiaki.hosts[index].registered;
+        Chiaki.connectToHost(index, Chiaki.hosts[index].name);
+    }
+    function continueAutoPlay() {
+        const host = Chiaki.hosts.find((h) => (h.name || h.address) === lastConsole);
+        if (autoPlay && host && host.registered)
+            playOn(lastConsole);
+        else
+            showMainView();
+        autoPlay = false;
+    }
+    function cancelAutoPlay() { autoPlay = false; }
 
     function controllerButton(name) {
         let type = "deck";
@@ -133,11 +161,11 @@ Item {
             releaseInput();
             useSeparateStreamSettingsWindows = false;
         }
-        if (stack.depth > 1)
-            stack.pop(stack.get(0));
-        else
-            stack.replace(stack.get(0), mainViewComponent);
+        stack.replace(stack.get(0), RentPad.phase === "over" ? endedComponent : mainViewComponent);
     }
+
+    function showControls() { stack.push(controlsComponent); }
+    function showPlayerSettings() { stack.push(playerSettingsComponent); }
 
     function showStreamView() {
         stack.replace(stack.get(0), streamViewComponent);
@@ -168,8 +196,8 @@ Item {
     }
 
     function showRendererFallbackDialog(reason) {
-        showInfoDialog(qsTr("Renderer Fallback"),
-                       qsTr("Vulkan renderer is unavailable and chiaki-ng switched to OpenGL.\n\nReason: %1").arg(reason));
+        showInfoDialog(qsTr("Using basic video mode"),
+                       qsTr("This PC's graphics driver couldn't start the fast video mode, so RentPad Player is using the basic one. Updating the driver usually fixes it.\n\nReason: %1").arg(reason));
     }
 
     function showRemindDialog(title, text, remotePlay, callback) {
@@ -235,7 +263,7 @@ Item {
     }
 
     function showPSNTokenDialog(psnurl, expired) {
-        stack.push(psnTokenDialogComponent, {psnurl: psnurl, expired: expired});
+        stack.push(psnTokenDialogComponent, {expired: expired === true});
     }
 
     function showControllerMappingDialog() {
@@ -245,12 +273,15 @@ Item {
     Component.onCompleted: {
         if (Chiaki.session)
             stack.replace(stack.get(0), streamViewComponent, {}, StackView.Immediate);
+        else if (RentPad.phase === "over")
+            showMainView();
         else if (Chiaki.autoConnect)
             stack.replace(stack.get(0), autoConnectViewComponent, {}, StackView.Immediate);
     }
 
-    Pane {
+    Rectangle {
         anchors.fill: parent
+        color: RP.Theme.bg
         visible: !Chiaki.window.hasVideo && !Chiaki.window.keepVideo
     }
 
@@ -260,13 +291,14 @@ Item {
         hoverEnabled: false
         initialItem: mainViewComponent
         font.pixelSize: 20
+        font.family: RP.Theme.body
 
         replaceEnter: Transition {
             PropertyAnimation {
                 property: "opacity"
                 from: 0.01
                 to: 1.0
-                duration: 200
+                duration: 280
             }
         }
 
@@ -275,7 +307,7 @@ Item {
                 property: "opacity"
                 from: 1.0
                 to: 0.0
-                duration: 200
+                duration: 280
             }
         }
     }
@@ -415,44 +447,7 @@ Item {
             sourceComponent: placeboColorMappingDialogComponent
         }
     }
-    Rectangle {
-        anchors {
-            bottom: parent.bottom
-            horizontalCenter: parent.horizontalCenter
-            bottomMargin: 30
-        }
-        color: Material.accent
-        width: errorLayout.width + 40
-        height: errorLayout.height + 20
-        radius: 8
-        opacity: errorHideTimer.running ? 0.8 : 0.0
-
-        Behavior on opacity { NumberAnimation { duration: 500 } }
-
-        ColumnLayout {
-            id: errorLayout
-            anchors.centerIn: parent
-
-            Label {
-                id: errorTitleLabel
-                Layout.alignment: Qt.AlignCenter
-                font.bold: true
-                font.pixelSize: 24
-            }
-
-            Label {
-                id: errorTextLabel
-                Layout.alignment: Qt.AlignCenter
-                horizontalAlignment: Text.AlignHCenter
-                font.pixelSize: 20
-            }
-        }
-
-        Timer {
-            id: errorHideTimer
-            interval: 2000
-        }
-    }
+    RP.Toast { id: toast; anchors { bottom: parent.bottom; bottomMargin: 30; horizontalCenter: parent.horizontalCenter } }
 
     Dialog {
         id: infoDialog
@@ -536,25 +531,18 @@ Item {
             Chiaki.settings.psnAuthToken = ""
             Chiaki.settings.psnAuthTokenExpiry = ""
             Chiaki.settings.psnAccountId = ""
-            root.showPSNTokenDialog(true);
+            root.showPSNTokenDialog("", true);
         }
 
         function onError(title, text) {
-            errorTitleLabel.text = title;
-            errorTextLabel.text = text;
-            errorHideTimer.start();
+            toast.show(title, text);
         }
 
         function onRegistDialogRequested(host, ps5, duid) {
             if(!duid)
                 showRegistDialog(host, ps5);
             else
-            {
-                if(ps5)
-                    root.showConfirmDialog(qsTr("Registration Type"), qsTr("Would you like to use automatic registration?"), () => root.autoRegister(true, host, ps5), () => root.autoRegister(false, host, ps5))
-                else
-                    root.showConfirmDialog(qsTr("Registration Type"), qsTr("Would you like to use automatic registration (must be main PS4 console registered to your PSN)?"), () => root.autoRegister(true, host, ps5), () => root.autoRegister(false, host, ps5))
-            }
+                Chiaki.autoRegister();
         }
 
         function onWakeupStartInitiated() {
@@ -562,14 +550,48 @@ Item {
         }
     }
 
+    Connections {
+        target: RentPad
+
+        function onTimeUp() {
+            if (Chiaki.session && Chiaki.session.connected)
+                Chiaki.stopSession(false); // the time's-up screen follows once the stream has closed
+            else {
+                if (Chiaki.session)
+                    Chiaki.psnCancel(false);
+                root.showMainView();
+            }
+        }
+
+        function onBookingChanged() {
+            if (!Chiaki.session)
+                root.showMainView();
+        }
+    }
+
     Component {
         id: mainViewComponent
-        MainView { }
+        RP.Home { }
     }
 
     Component {
         id: streamViewComponent
-        StreamView { }
+        RP.Game { }
+    }
+
+    Component {
+        id: endedComponent
+        RP.Ended { }
+    }
+
+    Component {
+        id: controlsComponent
+        RP.Controls { }
+    }
+
+    Component {
+        id: playerSettingsComponent
+        RP.PlayerSettings { }
     }
 
     Component {
@@ -579,7 +601,7 @@ Item {
 
     Component {
         id: psnViewComponent
-        PsnView {}
+        RP.Connecting { }
     }
 
     Component {
@@ -624,7 +646,7 @@ Item {
 
     Component {
         id: psnTokenDialogComponent
-        PSNTokenDialog { }
+        RP.SignIn { }
     }
 
     Component {

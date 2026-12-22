@@ -2,6 +2,7 @@
 
 #include <rentpad.h>
 #include <kbminput.h>
+#include <psnaccountid.h>
 
 #include <QClipboard>
 #include <QCoreApplication>
@@ -245,9 +246,8 @@ void RentPad::openSite(const QString &path) const
 	QDesktopServices::openUrl(QUrl(site + (path_format.match(path).hasMatch() ? path : QStringLiteral("/"))));
 }
 
-void RentPad::waitForSignIn(const QString &prefix)
+void RentPad::waitForSignIn()
 {
-	redirect_prefix = prefix;
 	clipboard_timer.start();
 	emit waitingForSignInChanged();
 }
@@ -267,10 +267,8 @@ QString RentPad::clipboardText() const
 
 void RentPad::CheckClipboard()
 {
-	if(redirect_prefix.isEmpty())
-		return;
 	const QString text = clipboardText();
-	if(!text.startsWith(redirect_prefix) || !text.contains(QLatin1String("code=")))
+	if(!text.startsWith(QString::fromStdString(PSNAuth::REDIRECT_PAGE)) || !text.contains(QLatin1String("code=")))
 		return;
 	stopWaitingForSignIn();
 	// The address holds a one-time sign-in code, so don't leave it lying around.

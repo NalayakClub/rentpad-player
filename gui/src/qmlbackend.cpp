@@ -293,7 +293,7 @@ QmlBackend::QmlBackend(Settings *settings, QmlMainWindow *window)
 
     const char *uri = "org.streetpea.chiaking";
     qmlRegisterSingletonInstance(uri, 1, 0, "Chiaki", this);
-    qmlRegisterSingletonInstance("in.rentpad.player", 1, 0, "RentPad", RentPad::Instance());
+    qmlRegisterSingletonInstance("rentpad.player", 1, 0, "RentPad", RentPad::Instance());
     qmlRegisterUncreatableType<QmlMainWindow>(uri, 1, 0, "ChiakiWindow", {});
     qmlRegisterUncreatableType<QmlSettings>(uri, 1, 0, "ChiakiSettings", {});
     qmlRegisterUncreatableType<StreamSession>(uri, 1, 0, "ChiakiSession", {});
@@ -1267,9 +1267,6 @@ bool QmlBackend::closeRequested()
             stop = false;
             emit sessionStopDialogRequested();
             break;
-        case DisconnectAction::AlwaysSleep:
-            session->GoToBed();
-            break;
         default:
             break;
         }
@@ -1661,17 +1658,8 @@ void QmlBackend::stopSession(bool sleep)
     if (!session)
         return;
 
-    if (!session_info.nickname.isEmpty())
-    {
-        waking_sleeping_nicknames.append(session_info.nickname);
-        QTimer::singleShot(WAKEUP_PSN_IGNORE_SECONDS * 1000, [this]{
-            waking_sleeping_nicknames.removeOne(session_info.nickname);
-            emit hostsChanged();
-        });
-    }
-
-    if (sleep)
-        session->GoToBed();
+    // The PS5 belongs to a host: leaving only ends the stream, it never puts the console to sleep.
+    Q_UNUSED(sleep);
 
     session->Stop();
 }

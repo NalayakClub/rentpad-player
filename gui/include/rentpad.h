@@ -88,7 +88,7 @@ public:
 
 	// Watches the clipboard for Sony's finished sign-in address, only while the
 	// sign-in screen is waiting for it.
-	Q_INVOKABLE void waitForSignIn(const QString &redirect_prefix);
+	Q_INVOKABLE void waitForSignIn();
 	Q_INVOKABLE void stopWaitingForSignIn();
 	Q_INVOKABLE QString clipboardText() const;
 
@@ -119,7 +119,6 @@ private:
 	int last_seconds_left = -1;
 	QTimer second_timer;
 	QTimer clipboard_timer;
-	QString redirect_prefix;
 	QLocalServer *server = nullptr;
 };
 

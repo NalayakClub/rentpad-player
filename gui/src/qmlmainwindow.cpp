@@ -2779,6 +2779,14 @@ void QmlMainWindow::releaseInput()
         session->BlockInput(grab_input);
 }
 
+void QmlMainWindow::toggleFullscreen()
+{
+    if (windowState() != Qt::WindowFullScreen)
+        fullscreenTime();
+    else
+        normalTime();
+}
+
 void QmlMainWindow::requestOverlayUpdate()
 {
     scheduleUpdate(true, UpdateRequestReason::Unknown);
@@ -7799,6 +7807,8 @@ bool QmlMainWindow::event(QEvent *event)
             session->HandleKbmWheel(static_cast<QWheelEvent*>(event)->angleDelta().y());
             return true;
         }
+        if (!session || grab_input)
+            QGuiApplication::sendEvent(quick_window, event);
         break;
     case QEvent::FocusOut:
     case QEvent::WindowDeactivate:

@@ -27,20 +27,12 @@ FocusScope {
         id: face
         anchors.fill: parent
         radius: height / 2
-        clip: true
         visible: btn.kind !== "bare" || area.containsMouse || btn.activeFocus
-        color: btn.kind === "soft" ? (area.containsMouse ? Theme.panelHigh : "#cc17122a") : btn.kind === "bare" ? "#40211a3c" : Theme.pink
+        color: btn.kind === "soft" ? (area.containsMouse ? Theme.panelHigh : "#cc17122a") : btn.kind === "bare" ? "#40211a3c" : "transparent"
         border.width: btn.kind === "soft" ? 1 : 0
         border.color: btn.danger ? Theme.pink : area.containsMouse ? Theme.purple : Theme.line
-        gradient: btn.kind === "solid" ? warm : null
         Behavior on color { ColorAnimation { duration: Theme.quick } }
-        Gradient {
-            id: warm
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0; color: Theme.orange }
-            GradientStop { position: 0.55; color: Theme.pink }
-            GradientStop { position: 1; color: "#d94dff" }
-        }
+        Loader { anchors.fill: parent; active: btn.kind === "solid"; sourceComponent: Glaze { opacity: area.containsMouse ? 1 : 0.94 } }
     }
     Rectangle {
         anchors { fill: parent; margins: -4 }

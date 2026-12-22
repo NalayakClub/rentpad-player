@@ -1,0 +1,90 @@
+"""Renders RentPad Player's screens with a pretend engine, so they can be checked without a PS5.
+
+    python tools/preview/render.py OUT_DIR [name ...]
+"""
+import faulthandler, json, os, subprocess, sys, tempfile
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QSG_RHI_BACKEND", "d3d11")
+from PySide6.QtCore import QResource, QUrl, QSize, Q_ARG, QMetaObject, Qt, QEventLoop, QTimer
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickView
+import PySide6
+
+here = Path(__file__).resolve().parent
+repo = here.parent.parent
+faulthandler.dump_traceback_later(int(os.environ.get("LIMIT", "45")), exit=True)  # never hang
+out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
+only = set(sys.argv[2:])
+
+def rcc(src):
+    dst = Path(tempfile.gettempdir()) / f"rentpad-preview-{os.getpid()}-{src.stem}.rcc"
+    subprocess.run([str(Path(PySide6.__file__).parent / "rcc.exe"), "--binary", str(src), "-o", str(dst)], check=True)
+    assert QResource.registerResource(str(dst)); return dst
+
+app = QGuiApplication(sys.argv)
+made = [rcc(repo / "gui/src/qml/qml.qrc"), rcc(repo / "gui/res/resources.qrc")]
+
+PS5 = [{"name": "PS5-Home", "duid": "x", "ps5": True, "registered": True, "display": True, "discovered": False, "manual": False}]
+TWO = PS5 + [{**PS5[0], "name": "Living room PS5"}]
+IN = {"psnRefreshToken": "x", "psnAccountId": "x"}
+LIVE = {"hasBooking": True, "game": "Marvel’s Spider-Man 2", "host": "Aarav", "timeRange": "7:00 pm – 9:00 pm", "phase": "live", "secondsLeft": 5025, "progress": 0.3}
+SESSION = {"connected": True, "muted": True, "cantDisplay": False, "measuredBitrate": 14.2, "averagePacketLoss": 0.001, "host": "x", "framesLost": 0}
+playing = [("set", "chiaki", {"session": SESSION}), ("set", "window", {"hasVideo": True, "loadingTransitionComplete": True})]
+state = lambda n: ("set", "chiaki", {"connectState": n})
+
+# name: (screen, before it loads, after it loads, over the game?)
+shots = {
+    "home-new": ("Home", [], [], 0),
+    "home-live": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": PS5}), ("set", "rentpad", LIVE)], [], 0),
+    "home-before": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": TWO}), ("set", "rentpad", {**LIVE, "phase": "before", "secondsToStart": 754, "game": "EA SPORTS FC 26"})], [], 0),
+    "home-search": ("Home", [("set", "settings", IN), ("set", "rentpad", LIVE)], [], 0),
+    "signin": ("SignIn", [], [], 0),
+    "signin-wait": ("SignIn", [], [("item", "begin")], 0),
+    "connect-1": ("Connecting", [("set", "rentpad", LIVE)], [state(2)], 0),
+    "connect-pair": ("Connecting", [("set", "rentpad", LIVE)], [state(4)], 0),
+    "connect-fail": ("Connecting", [("set", "rentpad", LIVE)], [state(2), state(10)], 0),
+    "connect-pin": ("Connecting", [("set", "rentpad", LIVE)], [state(6), ("send", "chiaki", "sessionPinDialogRequested", [])], 0),
+    "game-loading": ("Game", [("set", "rentpad", LIVE), ("set", "chiaki", {"session": SESSION})], [], 0),
+    "game-start": ("Game", [("set", "rentpad", LIVE)] + playing, [], 1),
+    "game-warning": ("Game", [("set", "rentpad", {**LIVE, "secondsLeft": 299})] + playing, [("send", "rentpad", "minutesLeft", [5])], 1),
+    "game-menu": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "window", "menuRequested", [])], 1),
+    "game-leave": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "chiaki", "sessionStopDialogRequested", [])], 1),
+    "game-problem": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "chiaki", "sessionError", ["Session stopped", "The PS5 closed the connection."]), ("set", "chiaki", {"session": None})], 0),
+    "ended": ("Ended", [("set", "rentpad", {**LIVE, "phase": "over", "secondsLeft": 0})], [], 0),
+    "controls": ("Controls", [], [], 0),
+    "settings": ("PlayerSettings", [("set", "settings", IN)], [], 0),
+}
+
+def wait(ms):
+    loop = QEventLoop(); QTimer.singleShot(ms, loop.quit); loop.exec()
+
+def act(view, steps):
+    root = view.rootObject()
+    for step in steps:
+        if step[0] == "item":
+            QMetaObject.invokeMethod(root.property("item"), step[1], Qt.DirectConnection)
+        else:
+            QMetaObject.invokeMethod(root, step[0], Qt.DirectConnection, Q_ARG("QVariant", json.dumps(step[1:])))
+
+size = QSize(*map(int, os.environ.get("SIZE", "1240x780").split("x")))
+for name, (screen, before, after, over) in shots.items():
+    if only and name not in only:
+        continue
+    view = QQuickView()
+    view.engine().addImportPath(str(here / "mock"))
+    view.setResizeMode(QQuickView.SizeRootObjectToView)
+    view.resize(size)
+    view.setSource(QUrl.fromLocalFile(str(here / "Stage.qml")))
+    if view.status() != QQuickView.Ready:
+        print(name, "FAILED", [e.toString() for e in view.errors()]); continue
+    view.show()
+    act(view, before)
+    view.rootObject().setProperty("overGame", bool(over))
+    view.rootObject().setProperty("screen", screen)
+    wait(250); act(view, after); wait(1500)
+    view.grabWindow().save(str(out / f"{name}.png"))
+    print("rendered", name, flush=True)  # Qt prints any QML problem just above
+    view.close(); view.deleteLater(); wait(10)
+for f in made: f.unlink(missing_ok=True)

@@ -42,7 +42,8 @@ Rectangle {
             id: mote
             required property int index
             readonly property real seed: (index * 0.618) % 1
-            property real t: 0
+            property real run: 0
+            readonly property real t: (run + index * 0.29 + 0.1) % 1
             width: 10 + seed * 22
             height: width
             hollow: index % 2 === 0
@@ -50,14 +51,13 @@ Rectangle {
             x: back.width * ((index * 0.377 + 0.07) % 1) + Math.sin((t + seed) * Math.PI * 2) * 26
             y: back.height * (1.08 - 1.2 * t)
             rotation: (seed - 0.5) * 60 + t * 90
-            opacity: Math.sin(t * Math.PI) * (0.16 + 0.14 * back.energy)
-            NumberAnimation on t {
+            opacity: Math.sin(t * Math.PI) * (0.2 + 0.2 * back.energy)
+            NumberAnimation on run {
                 running: back.running
                 loops: Animation.Infinite
                 from: 0; to: 1
                 duration: 19000 + mote.seed * 16000
             }
-            Component.onCompleted: if (!back.running) t = (index * 0.29 + 0.1) % 1
         }
     }
 }
