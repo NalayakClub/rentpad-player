@@ -43,6 +43,7 @@ PROMPTS = [{"button": b, "x": .3 + .06 * (i % 6), "y": .4 + .12 * (i // 6), "siz
 shots = {
     "home-new": ("Home", [], [], 0),
     "home-live": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": PS5}), ("set", "rentpad", LIVE)], [], 0),
+    "home-pad": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": PS5, "controllers": [{"name": "DualSense", "playStation": True}]}), ("set", "rentpad", LIVE)], [], 0),
     "home-before": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": TWO}), ("set", "rentpad", {**LIVE, "phase": "before", "secondsToStart": 754, "game": "EA SPORTS FC 26"})], [], 0),
     "home-search": ("Home", [("set", "settings", IN), ("set", "rentpad", LIVE)], [], 0),
     "signin": ("SignIn", [], [], 0),

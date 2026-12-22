@@ -9,7 +9,7 @@ Page {
     property string listening
     property string note
     title: "Controls"
-    intro: "A DualSense feels best: plug it in and just start. To play with your keyboard and mouse, click any row, then press the key or mouse button you want."
+    intro: "Play with your keyboard and mouse. To change a key, click any row, then press the key or mouse button you want."
     property bool inGame: false
     property int keySet: inGame && Chiaki.session && Chiaki.session.keySet ? Chiaki.session.keySet : 0
     readonly property var all: RentPad.keys

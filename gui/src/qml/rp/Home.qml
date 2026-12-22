@@ -141,7 +141,14 @@ FocusScope {
                         action: home.searching ? "Look again" : ""
                         onAct: Chiaki.refreshPsnToken()
                     }
-                    Check { ok: Chiaki.controllers.length > 0 || Chiaki.settings.keyboardEnabled; label: Chiaki.controllers.length ? (Chiaki.controllers[0].name || "Controller") + " connected" : "Keyboard and mouse ready. A DualSense feels best"; action: Chiaki.controllers.length ? "" : "See the keys"; onAct: root.showControls() }
+                    Check {
+                        // This app is for keyboard and mouse: a DualSense belongs in Sony's own app.
+                        readonly property bool sonyPad: Array.from(Chiaki.controllers).some((c) => c.playStation)
+                        ok: !sonyPad && Chiaki.settings.keyboardEnabled
+                        label: sonyPad ? "Have a DualSense? Use Sony’s PS Remote Play" : "Keyboard and mouse ready"
+                        action: sonyPad ? "Get it" : "See the keys"
+                        onAct: sonyPad ? Qt.openUrlExternally("https://www.playstation.com/remote-play/") : root.showControls()
+                    }
                     Check {
                         readonly property string verdict: RentPad.check.verdict
                         ok: verdict === "good" || verdict === "warn"
