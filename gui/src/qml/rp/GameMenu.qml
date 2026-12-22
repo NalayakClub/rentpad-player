@@ -64,6 +64,9 @@ FocusScope {
         Line { name: "Picture"; Pick { value: Chiaki.window.videoMode; options: [{ value: ChiakiWindow.VideoMode.Normal, label: "Fit" }, { value: ChiakiWindow.VideoMode.Zoom, label: "Fill" }, { value: ChiakiWindow.VideoMode.Stretch, label: "Stretch" }]; onPicked: (v) => Chiaki.window.videoMode = v } }
         Line { name: "Aim speed"; visible: !Chiaki.controllers.length; Slide { width: 210; label: "Aim speed"; from: 0.02; to: 0.4; step: 0.01; value: RentPad.sensitivity; onMoved: (v) => RentPad.sensitivity = v } }
         Line { name: "Look with the mouse"; visible: !Chiaki.controllers.length; Switch { label: "Look with the mouse"; checked: RentPad.mouseLook; onToggled: (v) => RentPad.mouseLook = v } }
+        Line { name: "Keys"; visible: !Chiaki.controllers.length && Chiaki.session !== null
+            Pick { scale: menu.tight ? 0.86 : 1; transformOrigin: Item.Right; value: Chiaki.session ? Chiaki.session.keySet : 0; onPicked: (v) => Chiaki.session.keySet = v
+                options: RentPad.gtaKeys ? [{ value: 0, label: "Walk" }, { value: 1, label: "Drive" }, { value: 2, label: "Fly" }] : [{ value: 0, label: "Walk" }, { value: 1, label: "Drive" }] } }
         Line { name: "Keyboard controls"; Btn { size: menu.tight ? 13 : 15; text: "See and change"; onClicked: menu.controlsChosen() } }
         Line { name: "Full screen"; Btn { size: menu.tight ? 13 : 15; text: "Switch  ·  F11"; onClicked: Chiaki.window.toggleFullscreen() } }
         Line { name: "Connection details"; Switch { label: "Connection details"; checked: Chiaki.settings.showStreamStats; onToggled: (v) => Chiaki.settings.showStreamStats = v } }

@@ -14,7 +14,7 @@ Rectangle {
     color: "#cc17122a"
     border.color: Theme.line
     Rectangle {
-        readonly property Item target: pick.index >= 0 && row.children.length > pick.index ? row.children[pick.index] : null
+        readonly property Item target: pick.index >= 0 && choices.count > pick.index ? choices.itemAt(pick.index) : null
         visible: target !== null
         x: target ? row.x + target.x : 0
         y: 4
@@ -29,6 +29,7 @@ Rectangle {
         id: row
         x: 4; y: 4
         Repeater {
+            id: choices
             model: pick.options
             Item {
                 id: opt

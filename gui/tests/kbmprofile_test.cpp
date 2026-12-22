@@ -25,10 +25,10 @@ static void TestDefaultProfileParses()
 	CHECK(p.warnings.empty());
 	CHECK(p.click_to_capture);
 	CHECK(std::fabs(p.aim.sensitivity - 0.12) < 1e-9);
-	CHECK(!p.bindings.empty());
+	CHECK(!p.Keys(KeySet::Walking).empty());
 
 	bool found_r2_mouse = false, found_cross_space = false;
-	for(const auto &b : p.bindings)
+	for(const auto &b : p.Keys(KeySet::Walking))
 	{
 		if(b.action == Action::R2 && b.input == "MouseLeft")
 			found_r2_mouse = true;
@@ -53,9 +53,10 @@ static void TestProfileWarningsAndClamping()
 	CHECK(std::fabs(p.aim.sensitivity - 0.12) < 1e-9); // unchanged default
 	CHECK(std::fabs(p.aim.anti_deadzone - 0.9) < 1e-9); // clamped
 	CHECK(p.aim.invert_y);
-	CHECK(p.bindings.size() == 2);
-	CHECK(p.bindings[0].action == Action::Cross && p.bindings[0].input == "Space");
-	CHECK(p.bindings[1].input == "Enter");
+	const auto &walking = p.Keys(KeySet::Walking);
+	CHECK(walking.size() == 2);
+	CHECK(walking[0].action == Action::Cross && walking[0].input == "Space");
+	CHECK(walking[1].input == "Enter");
 }
 
 static void TestIniSetPreservesComments()
@@ -197,6 +198,125 @@ static void TestComputePad()
 	CHECK(std::abs(o.left_y + 16384) <= 1);
 }
 
+static bool Has(const Profile &p, KeySet set, Action action, const std::string &input)
+{
+	for(const auto &b : p.Keys(set))
+		if(b.action == action && b.input == input)
+			return true;
+	return false;
+}
+
+static void TestLayouts()
+{
+	for(Layout layout : { Layout::Standard, Layout::Gta })
+	{
+		Profile p = ParseProfile(DefaultProfileText(layout), layout);
+		for(const auto &w : p.warnings)
+			std::fprintf(stderr, "warning: %s\n", w.c_str());
+		CHECK(p.warnings.empty());
+		CHECK(p.triangle_leaves_vehicle == (layout == Layout::Gta));
+		for(size_t i = 0; i < KeySetCount; i++)
+		{
+			const auto &keys = p.sets[i];
+			if(static_cast<KeySet>(i) == KeySet::Flying && layout == Layout::Standard)
+			{
+				CHECK(keys.empty());
+				continue;
+			}
+			// every button can be reached, and no key does two things
+			for(size_t a = 0; a < ActionCount; a++)
+			{
+				bool found = false;
+				for(const auto &b : keys)
+					found = found || static_cast<size_t>(b.action) == a;
+				if(!found && !(layout == Layout::Standard && static_cast<Action>(a) == Action::FlyingKeys))
+				{
+					std::fprintf(stderr, "[%s] nothing does %s\n", KeySetSection(static_cast<KeySet>(i)), ActionName(static_cast<Action>(a)));
+					failures++;
+				}
+			}
+			for(size_t x = 0; x < keys.size(); x++)
+				for(size_t y = x + 1; y < keys.size(); y++)
+					CHECK(keys[x].input != keys[y].input);
+		}
+		CHECK(Has(p, KeySet::Driving, Action::R2, "W"));
+		CHECK(Has(p, KeySet::Driving, Action::L2, "S"));
+	}
+}
+
+static void TestOlderFileGetsNewKeys()
+{
+	// X is taken and Cross was cleared on purpose, so neither may come back
+	Profile p = ParseProfile("[bindings]\nl1 = x\ncross =\n", Layout::Gta);
+	CHECK(Has(p, KeySet::Walking, Action::L1, "x"));
+	CHECK(!Has(p, KeySet::Walking, Action::L1, "Tab"));
+	CHECK(!Has(p, KeySet::Walking, Action::TwoSticks, "X"));
+	CHECK(!Has(p, KeySet::Walking, Action::Cross, "Space"));
+	CHECK(Has(p, KeySet::Walking, Action::DrivingKeys, "T"));
+	CHECK(Has(p, KeySet::Driving, Action::R2, "W"));
+}
+
+static void TestFocusPressesBothSticks()
+{
+	std::array<bool, ActionCount> held {};
+	held[static_cast<size_t>(Action::Focus)] = true;
+	CHECK(ComputePad(held, 0.5).buttons == (CHIAKI_CONTROLLER_BUTTON_L3 | CHIAKI_CONTROLLER_BUTTON_R3));
+	held[static_cast<size_t>(Action::Focus)] = false;
+	held[static_cast<size_t>(Action::DrivingKeys)] = held[static_cast<size_t>(Action::TwoSticks)] = true;
+	CHECK(ComputePad(held, 0.5).buttons == 0);
+}
+
+static void TestStickPair()
+{
+	std::array<bool, ActionCount> held {};
+	auto set = [&](Action a, bool v) { held[static_cast<size_t>(a)] = v; };
+	StickPair s;
+	CHECK(!s.Update(4.0, held, 0.006));
+
+	// starting a car: left stick right, right stick left, both at once
+	set(Action::LsRight, true);
+	for(int i = 0; i < 120; i++)
+	{
+		s.AddMouse(-3.0, 0.0);
+		s.Update(4.0, held, 0.006);
+	}
+	CHECK(s.LeftX() > 0.999 && std::fabs(s.LeftY()) < 0.001);
+	CHECK(s.RightX() < -0.999);
+
+	// let go: they stay where they were put
+	set(Action::LsRight, false);
+	CHECK(!s.Update(4.0, held, 0.006));
+	PadOutput o;
+	s.Output(&o);
+	CHECK(o.left_x == 32767 && o.right_x == -32767);
+
+	// a short tap turns the stick a little and keeps it on the edge
+	set(Action::LsUp, true);
+	for(int i = 0; i < 15; i++)
+		s.Update(4.0, held, 0.006);
+	const double degrees = std::atan2(-s.LeftY(), s.LeftX()) * 57.2958;
+	CHECK(degrees > 4.0 && degrees < 15.0);
+	CHECK(std::fabs(std::hypot(s.LeftX(), s.LeftY()) - 1.0) < 0.001);
+	set(Action::LsUp, false);
+
+	// circling the mouse takes the right stick all the way around
+	bool seen[4] = {};
+	for(int i = 0; i < 400; i++)
+	{
+		const double angle = i * 3.14159265 * 2 / 200;
+		s.AddMouse(-std::sin(angle) * 12.0, std::cos(angle) * 12.0);
+		s.Update(4.0, held, 0.006);
+		if(i >= 200)
+		{
+			seen[0] = seen[0] || s.RightX() > 0.9;
+			seen[1] = seen[1] || s.RightX() < -0.9;
+			seen[2] = seen[2] || s.RightY() > 0.9;
+			seen[3] = seen[3] || s.RightY() < -0.9;
+		}
+	}
+	CHECK(seen[0] && seen[1] && seen[2] && seen[3]);
+}
+
 int main()
 {
 	TestDefaultProfileParses();
@@ -208,6 +328,10 @@ int main()
 	TestAimMapperSaturatesAndKeepsDirection();
 	TestAimMapperInvertAndAds();
 	TestComputePad();
+	TestLayouts();
+	TestOlderFileGetsNewKeys();
+	TestFocusPressesBothSticks();
+	TestStickPair();
 	if(failures)
 	{
 		std::fprintf(stderr, "%d check(s) failed\n", failures);

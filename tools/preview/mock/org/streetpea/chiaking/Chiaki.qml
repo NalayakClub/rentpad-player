@@ -21,6 +21,7 @@ QtObject {
         property int x: 0
         property int y: 0
         signal menuRequested()
+        signal keysRequested()
         function grabInput() { grabs++; }
         function releaseInput() { grabs = Math.max(0, grabs - 1); }
         function setOverlayInteractionActive(v) {}

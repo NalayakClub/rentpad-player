@@ -163,7 +163,9 @@ bool RentPad::openLink(const QString &link)
 	clock_skew_ms = qAbs(off) > 15000 ? off : 0;
 	last_seconds_left = -1;
 	second_timer.start();
+	kbm::SetGameName(booking.game);
 	emit bookingChanged();
+	emit keysChanged(); // a GTA booking has its own keys
 	OnSecond();
 	return true;
 }
@@ -174,7 +176,9 @@ void RentPad::clearBooking()
 	clock_skew_ms = 0;
 	last_seconds_left = -1;
 	second_timer.stop();
+	kbm::SetGameName(booking.game);
 	emit bookingChanged();
+	emit keysChanged(); // a GTA booking has its own keys
 	emit tick();
 }
 
@@ -340,38 +344,90 @@ struct ActionLabel
 {
 	const char *action;
 	const char *label;
+	const char *pad; // what the game calls it on screen
 	const char *group;
 };
 
 static const ActionLabel action_labels[] = {
-	{ "ls_up", "Move forward", "Move" },
-	{ "ls_down", "Move back", "Move" },
-	{ "ls_left", "Move left", "Move" },
-	{ "ls_right", "Move right", "Move" },
-	{ "l3", "Sprint (L3)", "Move" },
-	{ "walk", "Walk slowly", "Move" },
-	{ "rs_up", "Look up", "Look" },
-	{ "rs_down", "Look down", "Look" },
-	{ "rs_left", "Look left", "Look" },
-	{ "rs_right", "Look right", "Look" },
-	{ "r2", "R2", "Triggers" },
-	{ "l2", "L2", "Triggers" },
-	{ "r1", "R1", "Triggers" },
-	{ "l1", "L1", "Triggers" },
-	{ "r3", "R3", "Triggers" },
-	{ "cross", "Cross", "Buttons" },
-	{ "circle", "Circle", "Buttons" },
-	{ "square", "Square", "Buttons" },
-	{ "triangle", "Triangle", "Buttons" },
-	{ "options", "Options", "Buttons" },
-	{ "create", "Create", "Buttons" },
-	{ "touchpad", "Touchpad press", "Buttons" },
-	{ "ps", "PS button", "Buttons" },
-	{ "dpad_up", "D-pad up", "D-pad" },
-	{ "dpad_down", "D-pad down", "D-pad" },
-	{ "dpad_left", "D-pad left", "D-pad" },
-	{ "dpad_right", "D-pad right", "D-pad" },
+	{ "ls_up", "Move forward", "L", "Move" },
+	{ "ls_down", "Move back", "L", "Move" },
+	{ "ls_left", "Move left", "L", "Move" },
+	{ "ls_right", "Move right", "L", "Move" },
+	{ "l3", "Press the left stick, often sprint", "L3", "Move" },
+	{ "walk", "Move gently", "L", "Move" },
+	{ "r2", "Right trigger", "R2", "Triggers" },
+	{ "l2", "Left trigger", "L2", "Triggers" },
+	{ "r1", "Right shoulder", "R1", "Triggers" },
+	{ "l1", "Left shoulder", "L1", "Triggers" },
+	{ "r3", "Press the right stick", "R3", "Triggers" },
+	{ "focus", "Both stick presses together", "L3+R3", "Triggers" },
+	{ "cross", "Cross", "cross", "Buttons" },
+	{ "circle", "Circle", "circle", "Buttons" },
+	{ "square", "Square", "square", "Buttons" },
+	{ "triangle", "Triangle", "triangle", "Buttons" },
+	{ "options", "Options", "Options", "Buttons" },
+	{ "touchpad", "Touchpad press", "Touchpad", "Buttons" },
+	{ "create", "Create", "Create", "Buttons" },
+	{ "ps", "PS button", "PS", "Buttons" },
+	{ "dpad_up", "D-pad up", "up", "D-pad" },
+	{ "dpad_down", "D-pad down", "down", "D-pad" },
+	{ "dpad_left", "D-pad left", "left", "D-pad" },
+	{ "dpad_right", "D-pad right", "right", "D-pad" },
+	{ "rs_up", "Look up", "R", "Look" },
+	{ "rs_down", "Look down", "R", "Look" },
+	{ "rs_left", "Look left", "R", "Look" },
+	{ "rs_right", "Look right", "R", "Look" },
+	{ "two_sticks", "Move both sticks at once", "L+R", "Switch" },
+	{ "driving_keys", "Driving keys", "", "Switch" },
+	{ "flying_keys", "Flying keys", "", "Switch" },
 };
+
+// What the buttons do in GTA 6, from its own control screens. Empty: nothing special there.
+struct GtaLabel
+{
+	const char *action;
+	const char *sets[kbm::KeySetCount];
+};
+
+static const GtaLabel gta_labels[] = {
+	{ "ls_up", { "", "Lean forward on a bike", "Nose down" } },
+	{ "ls_down", { "", "Lean back on a bike", "Nose up" } },
+	{ "ls_left", { "", "Steer left", "Roll left" } },
+	{ "ls_right", { "", "Steer right", "Roll right" } },
+	{ "walk", { "Walk slowly", "Steer gently", "Fly gently" } },
+	{ "l3", { "Run, swim faster", "Horn, nitrous, bell", "Landing gear" } },
+	{ "r2", { "Shoot", "Accelerate, pedal", "Throttle up" } },
+	{ "l2", { "Aim, interact", "Brake, reverse", "Throttle down" } },
+	{ "r1", { "Take cover, dive · hold while aiming: quick throw", "Shoot", "Shoot" } },
+	{ "l1", { "Put weapon away · hold: loadout", "Put weapon away · hold: loadout", "Put weapon away · hold: loadout" } },
+	{ "r3", { "Hold: look behind · aiming: zoom", "Hold: look behind", "Hold: look behind" } },
+	{ "focus", { "Focus", "Focus", "Focus" } },
+	{ "cross", { "Jump, climb, open parachute", "Handbrake · bicycle: sprint", "" } },
+	{ "circle", { "Crouch · hold: rest", "Headlights, bunny hop · hold: duck", "Yaw right" } },
+	{ "square", { "Melee", "Melee", "Yaw left" } },
+	{ "triangle", { "Get in, interact · aiming: swap weapon", "Get out", "Get out" } },
+	{ "options", { "Pause", "Pause", "Pause" } },
+	{ "touchpad", { "Map", "Map", "Map" } },
+	{ "dpad_up", { "Phone · aiming: zoom in", "Phone · hold: interact", "Phone" } },
+	{ "dpad_down", { "Objective, minimap · aiming: zoom out", "Objective, minimap · hold: navigation", "Objective, minimap · hold: navigation" } },
+	{ "dpad_left", { "Radio · aiming: switch shoulder", "Indicate left · hold: vehicle menu", "Radio · hold: vehicle menu" } },
+	{ "dpad_right", { "Detonate · hold: partner menu", "Indicate right · hold: partner menu", "Hold: partner menu" } },
+	{ "two_sticks", { "Both sticks: start a car, unlock a door", "Both sticks: start a car", "Both sticks" } },
+};
+
+static QString KeyLabel(const ActionLabel &info, size_t set, bool gta)
+{
+	// The key that turned a set on turns it off again
+	if((set == 1 && !qstrcmp(info.action, "driving_keys")) || (set == 2 && !qstrcmp(info.action, "flying_keys")))
+		return QStringLiteral("Back to walking keys");
+	if(gta)
+	{
+		for(const auto &label : gta_labels)
+			if(!qstrcmp(label.action, info.action) && *label.sets[set])
+				return QString::fromUtf8(label.sets[set]);
+	}
+	return QString::fromUtf8(info.label);
+}
 
 static QString InputLabel(const QString &input)
 {
@@ -393,97 +449,128 @@ static QString InputLabel(const QString &input)
 QVariantList RentPad::Keys() const
 {
 	const kbm::Profile profile = kbm::LoadProfile(nullptr);
+	const bool gta = GtaKeys();
 	QVariantList out;
-	for(const auto &info : action_labels)
+	for(size_t set = 0; set < kbm::KeySetCount; set++)
 	{
-		QStringList inputs;
-		for(const auto &binding : profile.bindings)
+		if(profile.sets[set].empty())
+			continue;
+		for(const auto &info : action_labels)
 		{
-			if(qstrcmp(kbm::ActionName(binding.action), info.action) == 0)
-				inputs.append(InputLabel(QString::fromStdString(binding.input)));
+			if(!qstrcmp(info.action, "flying_keys") && profile.Keys(kbm::KeySet::Flying).empty())
+				continue;
+			QStringList inputs;
+			for(const auto &binding : profile.sets[set])
+			{
+				if(qstrcmp(kbm::ActionName(binding.action), info.action) == 0)
+					inputs.append(InputLabel(QString::fromStdString(binding.input)));
+			}
+			out.append(QVariantMap{
+				{ QStringLiteral("set"), static_cast<int>(set) },
+				{ QStringLiteral("action"), QString::fromLatin1(info.action) },
+				{ QStringLiteral("label"), KeyLabel(info, set, gta) },
+				{ QStringLiteral("pad"), QString::fromLatin1(info.pad) },
+				{ QStringLiteral("group"), QString::fromLatin1(info.group) },
+				{ QStringLiteral("inputs"), inputs },
+			});
 		}
-		out.append(QVariantMap{
-			{ QStringLiteral("action"), QString::fromLatin1(info.action) },
-			{ QStringLiteral("label"), QString::fromLatin1(info.label) },
-			{ QStringLiteral("group"), QString::fromLatin1(info.group) },
-			{ QStringLiteral("inputs"), inputs },
-		});
 	}
 	return out;
 }
 
-QString RentPad::Bind(const QString &action, const QString &input)
+bool RentPad::GtaKeys() const
 {
-	if(!kbm::ParseActionName(action.toStdString()))
+	return kbm::CurrentLayout() == kbm::Layout::Gta;
+}
+
+void RentPad::SetGtaKeys(bool value)
+{
+	kbm::ChooseLayout(value ? kbm::Layout::Gta : kbm::Layout::Standard);
+	emit keysChanged();
+}
+
+QString RentPad::Bind(int set, const QString &action, const QString &input)
+{
+	const auto wanted = kbm::ParseActionName(action.toStdString());
+	if(!wanted || set < 0 || set >= static_cast<int>(kbm::KeySetCount))
 		return tr("Unknown button.");
 	const int code = kbm::ResolveInputName(input);
 	if(!code)
 		return tr("That key can't be used.");
 
-	// One key does one thing: take it away from whatever had it before.
+	// The keys that change sets have to be the same in all of them, or there'd be no way back
+	const bool everywhere = *wanted == kbm::Action::TwoSticks || *wanted == kbm::Action::DrivingKeys || *wanted == kbm::Action::FlyingKeys;
 	const kbm::Profile profile = kbm::LoadProfile(nullptr);
-	QHash<QString, QStringList> inputs;
-	QStringList changed;
-	for(const auto &binding : profile.bindings)
+	for(int i = 0; i < static_cast<int>(kbm::KeySetCount); i++)
 	{
-		const QString name = QString::fromLatin1(kbm::ActionName(binding.action));
-		const QString bound = QString::fromStdString(binding.input);
-		if(kbm::ResolveInputName(bound) == code)
-			changed.append(name);
-		else
-			inputs[name].append(bound);
-	}
-	inputs[action] = QStringList{ input };
-	changed.append(action);
-	changed.removeDuplicates();
+		if((!everywhere && i != set) || profile.sets[i].empty())
+			continue;
+		// One key does one thing in a set: take it away from whatever had it before.
+		QHash<QString, QStringList> inputs;
+		QStringList changed;
+		for(const auto &binding : profile.sets[i])
+		{
+			const QString name = QString::fromLatin1(kbm::ActionName(binding.action));
+			const QString bound = QString::fromStdString(binding.input);
+			if(kbm::ResolveInputName(bound) == code)
+				changed.append(name);
+			else
+				inputs[name].append(bound);
+		}
+		inputs[action] = QStringList{ input };
+		changed.append(action);
+		changed.removeDuplicates();
 
-	QString error;
-	for(const QString &name : changed)
-	{
-		if(!kbm::SaveProfileValue(QStringLiteral("bindings"), name, inputs.value(name).join(QStringLiteral(", ")), &error))
-			return tr("Couldn't save: %1").arg(error);
+		const QString section = QString::fromLatin1(kbm::KeySetSection(static_cast<kbm::KeySet>(i)));
+		QString error;
+		for(const QString &name : std::as_const(changed))
+		{
+			if(!kbm::SaveProfileValue(section, name, inputs.value(name).join(QStringLiteral(", ")), &error))
+				return tr("Couldn't save: %1").arg(error);
+		}
 	}
 	emit keysChanged();
 	return {};
 }
 
-QString RentPad::bindKey(const QString &action, int key)
+QString RentPad::bindKey(int set, const QString &action, int key)
 {
 	switch(key)
 	{
 		case Qt::Key_F1:
+		case Qt::Key_F2:
 		case Qt::Key_F8:
 		case Qt::Key_F9:
 		case Qt::Key_F10:
 		case Qt::Key_F11:
-			return tr("F1 and F8 to F11 are used by RentPad Player.");
+			return tr("F1, F2 and F8 to F11 are used by RentPad Player.");
 		case Qt::Key_Comma: // these mean something in the controls file
 		case Qt::Key_Semicolon:
 		case Qt::Key_NumberSign:
 		case Qt::Key_Equal:
 			return tr("That key can't be used.");
-		case Qt::Key_Shift: return Bind(action, QStringLiteral("Shift"));
-		case Qt::Key_Control: return Bind(action, QStringLiteral("Ctrl"));
-		case Qt::Key_Alt: return Bind(action, QStringLiteral("Alt"));
-		case Qt::Key_CapsLock: return Bind(action, QStringLiteral("CapsLock"));
+		case Qt::Key_Shift: return Bind(set, action, QStringLiteral("Shift"));
+		case Qt::Key_Control: return Bind(set, action, QStringLiteral("Ctrl"));
+		case Qt::Key_Alt: return Bind(set, action, QStringLiteral("Alt"));
+		case Qt::Key_CapsLock: return Bind(set, action, QStringLiteral("CapsLock"));
 		case Qt::Key_Return:
-		case Qt::Key_Enter: return Bind(action, QStringLiteral("Enter"));
-		case Qt::Key_PageUp: return Bind(action, QStringLiteral("PageUp"));
-		case Qt::Key_PageDown: return Bind(action, QStringLiteral("PageDown"));
+		case Qt::Key_Enter: return Bind(set, action, QStringLiteral("Enter"));
+		case Qt::Key_PageUp: return Bind(set, action, QStringLiteral("PageUp"));
+		case Qt::Key_PageDown: return Bind(set, action, QStringLiteral("PageDown"));
 		default:
-			return Bind(action, QKeySequence(key).toString(QKeySequence::PortableText));
+			return Bind(set, action, QKeySequence(key).toString(QKeySequence::PortableText));
 	}
 }
 
-QString RentPad::bindMouse(const QString &action, int button)
+QString RentPad::bindMouse(int set, const QString &action, int button)
 {
 	switch(button)
 	{
-		case Qt::LeftButton: return Bind(action, QStringLiteral("MouseLeft"));
-		case Qt::RightButton: return Bind(action, QStringLiteral("MouseRight"));
-		case Qt::MiddleButton: return Bind(action, QStringLiteral("MouseMiddle"));
-		case Qt::BackButton: return Bind(action, QStringLiteral("MouseBack"));
-		case Qt::ForwardButton: return Bind(action, QStringLiteral("MouseForward"));
+		case Qt::LeftButton: return Bind(set, action, QStringLiteral("MouseLeft"));
+		case Qt::RightButton: return Bind(set, action, QStringLiteral("MouseRight"));
+		case Qt::MiddleButton: return Bind(set, action, QStringLiteral("MouseMiddle"));
+		case Qt::BackButton: return Bind(set, action, QStringLiteral("MouseBack"));
+		case Qt::ForwardButton: return Bind(set, action, QStringLiteral("MouseForward"));
 		default: return tr("That mouse button can't be used.");
 	}
 }

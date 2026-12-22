@@ -7875,7 +7875,8 @@ bool QmlMainWindow::event(QEvent *event)
         if (handleKbmShortcut(static_cast<QKeyEvent*>(event)))
             return true;
         // Ctrl shortcuts would fire while Ctrl is a game key (Ctrl+Q closes the window)
-        if (!kbm_capture && handleShortcut(static_cast<QKeyEvent*>(event)))
+        if (!kbm_capture && !(session && !grab_input && session->KbmActive() && static_cast<QKeyEvent*>(event)->modifiers().testFlag(Qt::ControlModifier))
+                && handleShortcut(static_cast<QKeyEvent*>(event)))
             return true;
     case QEvent::KeyRelease:
         if (session && !grab_input) {
@@ -7982,6 +7983,10 @@ bool QmlMainWindow::handleKbmShortcut(QKeyEvent *event)
         // Opens the in-game menu, also while the mouse is captured
         setKbmCapture(false);
         emit menuRequested();
+        return true;
+    case Qt::Key_F2:
+        // Shows or hides the list of keys, without stopping the game
+        emit keysRequested();
         return true;
     case Qt::Key_F8:
         setKbmCapture(!kbm_capture);

@@ -49,6 +49,10 @@ const ActionInfo action_infos[] = {
 	{ Action::RsLeft, "rs_left" },
 	{ Action::RsRight, "rs_right" },
 	{ Action::Walk, "walk" },
+	{ Action::Focus, "focus" },
+	{ Action::TwoSticks, "two_sticks" },
+	{ Action::DrivingKeys, "driving_keys" },
+	{ Action::FlyingKeys, "flying_keys" },
 };
 
 static_assert(sizeof(action_infos) / sizeof(action_infos[0]) == ActionCount, "every action needs a name");
@@ -130,6 +134,16 @@ int16_t ToAxis(double v)
 }
 
 } // namespace
+
+const char *KeySetSection(KeySet set)
+{
+	switch(set)
+	{
+		case KeySet::Driving: return "driving";
+		case KeySet::Flying: return "flying";
+		default: return "bindings";
+	}
+}
 
 const char *ActionName(Action action)
 {
@@ -290,17 +304,44 @@ Profile ParseProfile(const std::string &text)
 	read_double("update_interval_ms", &aim.update_interval_ms, 1.0, 50.0);
 	read_bool("mouse", "invert_y", &aim.invert_y);
 	read_bool("general", "click_to_capture", &profile.click_to_capture);
+	read_bool("general", "triangle_leaves_vehicle", &profile.triangle_leaves_vehicle);
 
-	for(const auto &[key, value] : doc.Entries("bindings"))
+	for(size_t i = 0; i < KeySetCount; i++)
 	{
-		auto action = ParseActionName(key);
-		if(!action)
+		const char *section = KeySetSection(static_cast<KeySet>(i));
+		for(const auto &[key, value] : doc.Entries(section))
 		{
-			profile.warnings.push_back("[bindings] unknown action: " + key);
-			continue;
+			auto action = ParseActionName(key);
+			if(!action)
+			{
+				profile.warnings.push_back(std::string("[") + section + "] unknown action: " + key);
+				continue;
+			}
+			for(const auto &input : SplitList(value))
+				profile.sets[i].push_back({ input, *action });
 		}
-		for(const auto &input : SplitList(value))
-			profile.bindings.push_back({ input, *action });
+	}
+	return profile;
+}
+
+Profile ParseProfile(const std::string &text, Layout layout)
+{
+	Profile profile = ParseProfile(text);
+	const IniDocument doc = IniDocument::Parse(text);
+	const Profile defaults = ParseProfile(DefaultProfileText(layout));
+	for(size_t i = 0; i < KeySetCount; i++)
+	{
+		const char *section = KeySetSection(static_cast<KeySet>(i));
+		const std::vector<Binding> own = profile.sets[i];
+		for(const auto &binding : defaults.sets[i])
+		{
+			// "cross =" with nothing after it was cleared on purpose
+			if(doc.Get(section, ActionName(binding.action)))
+				continue;
+			const bool taken = std::any_of(own.begin(), own.end(), [&](const Binding &b) { return Lower(b.input) == Lower(binding.input); });
+			if(!taken)
+				profile.sets[i].push_back(binding);
+		}
 	}
 	return profile;
 }
@@ -350,6 +391,42 @@ void AimMapper::Update(double now_ms, bool ads, int16_t *out_x, int16_t *out_y)
 	*out_y = ToAxis(vy / speed * magnitude);
 }
 
+bool StickPair::Update(double dt_ms, const std::array<bool, ActionCount> &held, double mouse_gain)
+{
+	static constexpr double speed = 2.5 / 1000.0; // from the middle to the edge in 0.4 s
+	const auto push = [&held](Action plus, Action minus) {
+		return (held[static_cast<size_t>(plus)] ? 1.0 : 0.0) - (held[static_cast<size_t>(minus)] ? 1.0 : 0.0);
+	};
+	const auto move = [](double *x, double *y, double dx, double dy) {
+		const double old_x = *x, old_y = *y;
+		*x += dx;
+		*y += dy;
+		const double length = std::hypot(*x, *y);
+		if(length > 1.0)
+		{
+			*x /= length;
+			*y /= length;
+		}
+		return std::fabs(*x - old_x) + std::fabs(*y - old_y) > 1e-6;
+	};
+	const double step = std::clamp(dt_ms, 0.0, 50.0) * speed;
+	const bool left = move(&left_x, &left_y,
+			push(Action::LsRight, Action::LsLeft) * step, push(Action::LsDown, Action::LsUp) * step);
+	const bool right = move(&right_x, &right_y,
+			push(Action::RsRight, Action::RsLeft) * step + mouse_x * mouse_gain,
+			push(Action::RsDown, Action::RsUp) * step + mouse_y * mouse_gain);
+	mouse_x = mouse_y = 0.0;
+	return left || right;
+}
+
+void StickPair::Output(PadOutput *out) const
+{
+	out->left_x = ToAxis(left_x);
+	out->left_y = ToAxis(left_y);
+	out->right_x = ToAxis(right_x);
+	out->right_y = ToAxis(right_y);
+}
+
 PadOutput ComputePad(const std::array<bool, ActionCount> &held, double walk_scale)
 {
 	auto h = [&](Action a) { return held[static_cast<size_t>(a)]; };
@@ -376,6 +453,8 @@ PadOutput ComputePad(const std::array<bool, ActionCount> &held, double walk_scal
 	for(const auto &b : buttons)
 		if(h(b.action))
 			out.buttons |= b.bit;
+	if(h(Action::Focus))
+		out.buttons |= CHIAKI_CONTROLLER_BUTTON_L3 | CHIAKI_CONTROLLER_BUTTON_R3;
 
 	out.l2 = h(Action::L2) ? 0xff : 0;
 	out.r2 = h(Action::R2) ? 0xff : 0;
@@ -400,16 +479,18 @@ PadOutput ComputePad(const std::array<bool, ActionCount> &held, double walk_scal
 	return out;
 }
 
-const char *DefaultProfileText()
+const char *DefaultProfileText(Layout layout)
 {
-	return R"INI(; RentPad Player keyboard and mouse controls.
+	static const char standard[] = R"INI(; RentPad Player keyboard and mouse controls.
 ; Easiest way to change them: Controls in RentPad Player.
 ; Changes made here apply the next time you click into the game.
 ;
-; F8 lets go of the mouse. F9 and F10 make aiming slower or faster.
+; F2 shows the keys while you play. F8 lets go of the mouse. F9 and F10 make aiming slower or faster.
 
 [general]
 click_to_capture = true
+; In a vehicle, the Triangle key also changes back to the walking keys.
+triangle_leaves_vehicle = false
 
 [mouse]
 ; How far the right stick moves for each step of the mouse. The main setting.
@@ -429,12 +510,14 @@ ads_scale = 0.8
 walk_scale = 0.45
 update_interval_ms = 4
 
-[bindings]
 ; button = key[, key ...]
-; Keys:  A to Z, 0 to 9, F2 to F7, F12, Space, Tab, Enter, Esc, Backspace, Shift, Ctrl, Alt,
+; Keys:  A to Z, 0 to 9, F3 to F7, F12, Space, Tab, Enter, Esc, Backspace, Shift, Ctrl, Alt,
 ;        CapsLock, Up, Down, Left, Right, Insert, Delete, Home, End, PageUp, PageDown
 ; Mouse: MouseLeft, MouseRight, MouseMiddle, MouseBack, MouseForward, WheelUp, WheelDown
+; focus is L3 and R3 together. two_sticks holds both sticks where you put them.
+; driving_keys and flying_keys change to the sets further down, and back.
 
+[bindings]
 ls_up = W
 ls_down = S
 ls_left = A
@@ -447,6 +530,7 @@ l2 = MouseRight
 r3 = MouseMiddle
 r1 = E
 l1 = Q
+focus = V
 
 cross = Space
 circle = C
@@ -463,11 +547,207 @@ options = Esc
 create = M
 ps = Home
 
+two_sticks = X
+driving_keys = T
+
+rs_up = I
+rs_down = K
+rs_left = J
+rs_right = L
+
+[driving]
+r2 = W
+l2 = S
+ls_left = A
+ls_right = D
+ls_up = Up
+ls_down = Down
+l3 = Shift
+walk = CapsLock
+
+r3 = MouseMiddle
+r1 = E, MouseLeft
+l1 = Q, MouseRight
+focus = V
+
+cross = Space
+circle = C
+square = R
+triangle = F
+
+dpad_up = 1
+dpad_right = Right, 2
+dpad_down = 3
+dpad_left = Left, 4
+
+touchpad = Tab
+options = Esc
+create = M
+ps = Home
+
+two_sticks = X
+driving_keys = T
+
 rs_up = I
 rs_down = K
 rs_left = J
 rs_right = L
 )INI";
+	// After GTA 5's own PC keys, matched to what each button does in GTA 6 on the PS5
+	static const char gta[] = R"INI(; RentPad Player keyboard and mouse controls for GTA.
+; Easiest way to change them: Controls in RentPad Player.
+; Changes made here apply the next time you click into the game.
+;
+; F2 shows the keys while you play. F8 lets go of the mouse. F9 and F10 make aiming slower or faster.
+
+[general]
+click_to_capture = true
+; In a vehicle, the Triangle key also changes back to the walking keys.
+triangle_leaves_vehicle = true
+
+[mouse]
+; How far the right stick moves for each step of the mouse. The main setting.
+sensitivity = 0.12
+; 1.0 is even. Higher is slower for small moves and faster for big ones.
+exponent = 1.0
+; Smallest stick movement. Raise it if slow aiming gets stuck, lower it if aim shakes.
+anti_deadzone = 0.18
+max_output = 1.0
+; Smoothing in milliseconds. Higher is smoother but drifts a little.
+smoothing_ms = 12
+y_scale = 1.0
+invert_y = false
+; Aim speed while L2 is held.
+ads_scale = 0.8
+; How far the left stick moves while "walk" is held.
+walk_scale = 0.45
+update_interval_ms = 4
+
+; button = key[, key ...]
+; Keys:  A to Z, 0 to 9, F3 to F7, F12, Space, Tab, Enter, Esc, Backspace, Shift, Ctrl, Alt,
+;        CapsLock, Up, Down, Left, Right, Insert, Delete, Home, End, PageUp, PageDown
+; Mouse: MouseLeft, MouseRight, MouseMiddle, MouseBack, MouseForward, WheelUp, WheelDown
+; focus is L3 and R3 together. two_sticks holds both sticks where you put them.
+; driving_keys and flying_keys change to the sets further down, and back.
+
+[bindings]
+ls_up = W
+ls_down = S
+ls_left = A
+ls_right = D
+l3 = Shift
+walk = V
+
+r2 = MouseLeft
+l2 = MouseRight
+r1 = Q
+l1 = Tab
+r3 = C, MouseMiddle
+
+cross = Space
+circle = Ctrl
+square = R
+triangle = F, E
+
+dpad_up = Up, 1
+dpad_right = Right, G, 2
+dpad_down = Down, Z, 3
+dpad_left = Left, 4
+
+options = Esc, P
+touchpad = M
+create = N
+ps = Home
+
+focus = CapsLock
+two_sticks = X
+driving_keys = T
+flying_keys = Y
+
+rs_up = I
+rs_down = K
+rs_left = J
+rs_right = L
+
+[driving]
+r2 = W
+l2 = S
+ls_left = A
+ls_right = D
+ls_up = Shift
+ls_down = Ctrl
+walk = V
+
+cross = Space
+triangle = F
+l3 = E
+circle = H
+square = R
+
+r1 = MouseLeft
+l1 = Tab, MouseRight
+r3 = C, MouseMiddle
+
+dpad_up = Up, 1
+dpad_right = Right, G, 2
+dpad_down = Down, Z, 3
+dpad_left = Left, Q, 4
+
+options = Esc, P
+touchpad = M
+create = N
+ps = Home
+
+focus = CapsLock
+two_sticks = X
+driving_keys = T
+flying_keys = Y
+
+rs_up = I
+rs_down = K
+rs_left = J
+rs_right = L
+
+[flying]
+r2 = W
+l2 = S
+square = A
+circle = D
+ls_up = Up, 8
+ls_down = Down, 5
+ls_left = Left, 4
+ls_right = Right, 6
+walk = V
+
+cross = Enter
+triangle = F
+l3 = G
+
+r1 = MouseLeft, Space
+l1 = Tab, MouseRight
+r3 = C, MouseMiddle
+
+dpad_up = 1
+dpad_right = 2
+dpad_down = Z, 3
+dpad_left = Q
+
+options = Esc, P
+touchpad = M
+create = N
+ps = Home
+
+focus = CapsLock
+two_sticks = X
+driving_keys = T
+flying_keys = Y
+
+rs_up = I
+rs_down = K
+rs_left = J
+rs_right = L
+)INI";
+	return layout == Layout::Gta ? gta : standard;
 }
 
 } // namespace kbm

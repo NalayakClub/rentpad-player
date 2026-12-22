@@ -8,7 +8,9 @@
 #include <QHash>
 #include <QKeyEvent>
 #include <QKeySequence>
+#include <QRegularExpression>
 #include <QSaveFile>
+#include <QSettings>
 #include <QStandardPaths>
 
 #ifdef Q_OS_WIN
@@ -123,27 +125,74 @@ int MouseButtonCode(Qt::MouseButton button)
 	}
 }
 
+static QString game_name;
+
+void SetGameName(const QString &game)
+{
+	game_name = game;
+}
+
+void ChooseLayout(Layout layout)
+{
+	QSettings store;
+	store.setValue(QStringLiteral("rentpad/keys/layout"), layout == Layout::Gta ? QStringLiteral("gta") : QStringLiteral("standard"));
+	store.setValue(QStringLiteral("rentpad/keys/game"), game_name); // the choice is for this game
+}
+
+Layout CurrentLayout()
+{
+	QSettings store;
+	const QString chosen = store.value(QStringLiteral("rentpad/keys/layout")).toString();
+	if(!chosen.isEmpty() && store.value(QStringLiteral("rentpad/keys/game")).toString() == game_name)
+		return chosen == QLatin1String("gta") ? Layout::Gta : Layout::Standard;
+	static const QRegularExpression gta(QStringLiteral("\\bgta|grand theft"), QRegularExpression::CaseInsensitiveOption);
+	return game_name.isEmpty() || gta.match(game_name).hasMatch() ? Layout::Gta : Layout::Standard;
+}
+
+static QString PathOf(Layout layout)
+{
+	const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+	return QDir(dir).filePath(layout == Layout::Gta ? QStringLiteral("kbm_gta.ini") : QStringLiteral("kbm_profile.ini"));
+}
+
 QString ProfilePath()
 {
-	QString dir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-	return QDir(dir).filePath(QStringLiteral("kbm_profile.ini"));
+	return PathOf(CurrentLayout());
+}
+
+// A new layout file starts with the mouse settings the player already chose for the other one
+static QByteArray FirstProfileText(Layout layout)
+{
+	IniDocument doc = IniDocument::Parse(DefaultProfileText(layout));
+	QFile other(PathOf(layout == Layout::Gta ? Layout::Standard : Layout::Gta));
+	if(other.open(QIODevice::ReadOnly | QIODevice::Text))
+	{
+		const IniDocument old = IniDocument::Parse(other.readAll().toStdString());
+		for(const auto &[key, value] : old.Entries("mouse"))
+			doc.Set("mouse", key, value);
+		if(const auto look = old.Get("general", "click_to_capture"))
+			doc.Set("general", "click_to_capture", *look);
+	}
+	return QByteArray::fromStdString(doc.ToString());
 }
 
 static bool ReadProfileText(QString *text, QString *error)
 {
-	QString path = ProfilePath();
+	const Layout layout = CurrentLayout();
+	const QString path = PathOf(layout);
 	if(!QFile::exists(path))
 	{
+		const QByteArray first = FirstProfileText(layout);
 		QDir().mkpath(QFileInfo(path).absolutePath());
 		QSaveFile out(path);
 		if(!out.open(QIODevice::WriteOnly | QIODevice::Text))
 		{
 			if(error)
 				*error = QStringLiteral("Cannot create %1: %2").arg(path, out.errorString());
-			*text = QString::fromUtf8(DefaultProfileText());
+			*text = QString::fromUtf8(first);
 			return true;
 		}
-		out.write(DefaultProfileText());
+		out.write(first);
 		if(!out.commit() && error)
 			*error = QStringLiteral("Cannot write %1: %2").arg(path, out.errorString());
 	}
@@ -163,8 +212,8 @@ Profile LoadProfile(QString *error)
 {
 	QString text;
 	if(!ReadProfileText(&text, error))
-		return ParseProfile(DefaultProfileText());
-	return ParseProfile(text.toStdString());
+		return ParseProfile(DefaultProfileText(CurrentLayout()));
+	return ParseProfile(text.toStdString(), CurrentLayout());
 }
 
 bool SaveProfileValue(const QString &section, const QString &key, const QString &value, QString *error)
@@ -194,8 +243,8 @@ bool SaveProfileValue(const QString &section, const QString &key, const QString 
 
 bool ResetProfile()
 {
-	const QString path = ProfilePath();
-	return !QFile::exists(path) || QFile::remove(path);
+	QSaveFile out(ProfilePath());
+	return out.open(QIODevice::WriteOnly | QIODevice::Text) && out.write(DefaultProfileText(CurrentLayout())) > 0 && out.commit();
 }
 
 #ifdef Q_OS_WIN

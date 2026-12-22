@@ -9,11 +9,11 @@ Row {
     spacing: 28
     function keyFor(action) { const k = RentPad.keys.find((e) => e.action === action); return k && k.inputs.length ? k.inputs[0] : "–"; }
     readonly property var items: Chiaki.controllers.length ? [
-        { keys: ["Ctrl", "O"], label: "Menu" }, { keys: ["F11"], label: "Full screen" }
+        { keys: ["F1"], label: "Menu" }, { keys: ["F11"], label: "Full screen" }
     ] : [
         { keys: ["ls_up", "ls_left", "ls_down", "ls_right"].map(keyFor), label: "Move" },
-        { keys: [keyFor("r2"), keyFor("l2")], label: "R2 and L2" },
-        { keys: [keyFor("cross")], label: "Cross" },
+        { keys: [keyFor("driving_keys")], label: "Driving keys" },
+        { keys: ["F2"], label: "Show all keys" },
         { keys: ["F8"], label: "Free the mouse" },
         { keys: ["F1"], label: "Menu" }
     ]

@@ -971,7 +971,7 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 			return;
 		int code = kbm::KeyEventCode(event);
 		if(event->type() == QEvent::Type::KeyPress)
-			kbm_held_inputs.insert(code);
+			KbmPress(code);
 		else
 			kbm_held_inputs.remove(code);
 		KbmRecompute();
@@ -1048,22 +1048,29 @@ void StreamSession::KbmLoadProfile()
 	for(const auto &warning : kbm_profile.warnings)
 		CHIAKI_LOGW(GetChiakiLog(), "KBM profile %s: %s", path.constData(), warning.c_str());
 
-	kbm_bindings.clear();
-	for(const auto &binding : kbm_profile.bindings)
+	int bound = 0;
+	for(size_t set = 0; set < kbm::KeySetCount; set++)
 	{
-		int code = kbm::ResolveInputName(QString::fromStdString(binding.input));
-		if(!code)
+		kbm_bindings[set].clear();
+		for(const auto &binding : kbm_profile.sets[set])
 		{
-			CHIAKI_LOGW(GetChiakiLog(), "KBM profile %s: unknown key or mouse input \"%s\" for %s",
-					path.constData(), binding.input.c_str(), kbm::ActionName(binding.action));
-			continue;
+			int code = kbm::ResolveInputName(QString::fromStdString(binding.input));
+			if(!code)
+			{
+				CHIAKI_LOGW(GetChiakiLog(), "KBM profile %s: unknown key or mouse input \"%s\" for %s",
+						path.constData(), binding.input.c_str(), kbm::ActionName(binding.action));
+				continue;
+			}
+			kbm_bindings[set][code].append(binding.action);
 		}
-		kbm_bindings[code].append(binding.action);
+		bound += static_cast<int>(kbm_bindings[set].size());
 	}
+	if(kbm_bindings[static_cast<size_t>(kbm_set)].isEmpty() && kbm_set != kbm::KeySet::Walking)
+		SetKeySet(0); // these keys don't have that set
 
 	kbm_aim.Configure(kbm_profile.aim);
 	kbm_timer->setInterval(qMax(1, static_cast<int>(std::lround(kbm_profile.aim.update_interval_ms))));
-	CHIAKI_LOGI(GetChiakiLog(), "KBM profile loaded from %s (%d inputs bound)", path.constData(), static_cast<int>(kbm_bindings.size()));
+	CHIAKI_LOGI(GetChiakiLog(), "KBM profile loaded from %s (%d inputs bound)", path.constData(), bound);
 }
 
 void StreamSession::ReloadKbm()
@@ -1083,6 +1090,8 @@ void StreamSession::SetKbmActive(bool active)
 	kbm_held_inputs.clear();
 	kbm_aim.Reset();
 	kbm_aim_x = kbm_aim_y = 0;
+	kbm_tick_ms = kbm_sticks_shown_ms = 0;
+	KbmSetTwoSticks(false);
 	kbm_wheel_accum = 0;
 	for(auto pulse : { &kbm_wheel_up, &kbm_wheel_down })
 	{
@@ -1107,18 +1116,88 @@ void StreamSession::SetKbmActive(bool active)
 	KbmRecompute();
 }
 
+// Both sticks always work with the walking keys, so W A S D move the left stick in a car too
+const QHash<int, QList<kbm::Action>> &StreamSession::KbmKeys() const
+{
+	return kbm_bindings[static_cast<size_t>(kbm_two_sticks ? kbm::KeySet::Walking : kbm_set)];
+}
+
+void StreamSession::SetKeySet(int set)
+{
+	if(set < 0 || set >= static_cast<int>(kbm::KeySetCount) || set == static_cast<int>(kbm_set)
+			|| (set && kbm_bindings[static_cast<size_t>(set)].isEmpty()))
+		return;
+	kbm_set = static_cast<kbm::KeySet>(set);
+	kbm_two_sticks = false;
+	CHIAKI_LOGI(GetChiakiLog(), "KBM keys: %s", kbm::KeySetSection(kbm_set));
+	emit KeySetChanged();
+}
+
+void StreamSession::KbmSetTwoSticks(bool on)
+{
+	if(on == kbm_two_sticks)
+		return;
+	kbm_two_sticks = on;
+	kbm_sticks.Reset();
+	kbm_sticks_dirty = false;
+	kbm_aim.Reset();
+	kbm_aim_x = kbm_aim_y = 0;
+	emit SticksChanged();
+	emit KeySetChanged();
+}
+
+// Holds an input down, and does what only counts at the moment of pressing. Follow with KbmRecompute.
+void StreamSession::KbmPress(int code)
+{
+	kbm_held_inputs.insert(code);
+	kbm_exit_input = 0;
+	const QList<kbm::Action> actions = KbmKeys().value(code);
+	const auto change_to = [this](kbm::KeySet set) { SetKeySet(static_cast<int>(kbm_set == set ? kbm::KeySet::Walking : set)); };
+	for(kbm::Action action : actions)
+	{
+		switch(action)
+		{
+			case kbm::Action::TwoSticks:
+				KbmSetTwoSticks(!kbm_two_sticks);
+				break;
+			case kbm::Action::DrivingKeys:
+				change_to(kbm::KeySet::Driving);
+				break;
+			case kbm::Action::FlyingKeys:
+				change_to(kbm::KeySet::Flying);
+				break;
+			case kbm::Action::Triangle:
+				if(kbm_profile.triangle_leaves_vehicle && !kbm_two_sticks && kbm_set != kbm::KeySet::Walking)
+				{
+					kbm_exit_input = code;
+					SetKeySet(static_cast<int>(kbm::KeySet::Walking));
+				}
+				break;
+			default:
+				break;
+		}
+	}
+}
+
 void StreamSession::KbmRecompute()
 {
-	std::array<bool, kbm::ActionCount> held = {};
+	kbm_held = {};
+	const auto &keys = KbmKeys();
 	for(int code : std::as_const(kbm_held_inputs))
 	{
-		auto it = kbm_bindings.constFind(code);
-		if(it == kbm_bindings.constEnd())
+		if(code == kbm_exit_input)
+		{
+			// Still Triangle, even if this key does something else on foot
+			kbm_held[static_cast<size_t>(kbm::Action::Triangle)] = true;
+			continue;
+		}
+		auto it = keys.constFind(code);
+		if(it == keys.constEnd())
 			continue;
 		for(kbm::Action action : it.value())
-			held[static_cast<size_t>(action)] = true;
+			kbm_held[static_cast<size_t>(action)] = true;
 	}
-	kbm_pad = kbm::ComputePad(held, kbm_profile.aim.walk_scale);
+	kbm_pad = kbm::ComputePad(kbm_held, kbm_profile.aim.walk_scale);
 	KbmApplyState();
 	SendFeedbackState();
 }
@@ -1131,6 +1210,8 @@ void StreamSession::KbmApplyState()
 	kbm_state.buttons = kbm_pad.buttons;
 	kbm_state.l2_state = kbm_pad.l2;
 	kbm_state.r2_state = kbm_pad.r2;
+	if(kbm_two_sticks)
+		kbm_sticks.Output(&kbm_pad);
 	kbm_state.left_x = kbm_pad.left_x;
 	kbm_state.left_y = kbm_pad.left_y;
 	// right stick keys win over the mouse while they are held
@@ -1142,8 +1223,27 @@ void StreamSession::KbmTick()
 {
 	if(!kbm_active)
 		return;
+	const double now = static_cast<double>(kbm_clock.nsecsElapsed()) / 1e6;
+	const double passed = now - kbm_tick_ms;
+	kbm_tick_ms = now;
+	if(kbm_two_sticks)
+	{
+		if(kbm_sticks.Update(passed, kbm_held, kbm_aim.Config().sensitivity * 0.05))
+		{
+			kbm_sticks_dirty = true;
+			KbmApplyState();
+			SendFeedbackState();
+		}
+		if(kbm_sticks_dirty && now - kbm_sticks_shown_ms >= 33)
+		{
+			kbm_sticks_dirty = false;
+			kbm_sticks_shown_ms = now;
+			emit SticksChanged();
+		}
+		return;
+	}
 	int16_t x, y;
-	kbm_aim.Update(static_cast<double>(kbm_clock.nsecsElapsed()) / 1e6, kbm_pad.l2 > 0, &x, &y);
+	kbm_aim.Update(now, kbm_pad.l2 > 0, &x, &y);
 	if(x == kbm_aim_x && y == kbm_aim_y)
 		return;
 	kbm_aim_x = x;
@@ -1154,7 +1254,11 @@ void StreamSession::KbmTick()
 
 void StreamSession::HandleKbmMouseDelta(double dx, double dy)
 {
-	if(kbm_active)
+	if(!kbm_active)
+		return;
+	if(kbm_two_sticks)
+		kbm_sticks.AddMouse(dx, dy);
+	else
 		kbm_aim.AddDelta(dx, dy);
 }
 
@@ -1166,7 +1270,7 @@ void StreamSession::HandleKbmMouseButton(Qt::MouseButton button, bool pressed)
 	if(!code)
 		return;
 	if(pressed)
-		kbm_held_inputs.insert(code);
+		KbmPress(code);
 	else
 		kbm_held_inputs.remove(code);
 	KbmRecompute();
@@ -1182,7 +1286,7 @@ void StreamSession::HandleKbmWheel(int angle_delta_y)
 	kbm_wheel_accum += angle_delta_y;
 
 	auto queue = [this](KbmWheelPulse *pulse, int code) {
-		if(!kbm_bindings.contains(code))
+		if(!KbmKeys().contains(code))
 			return;
 		pulse->pending = qMin(pulse->pending + 1, KBM_WHEEL_MAX_PENDING);
 		if(!pulse->timer->isActive())
@@ -1216,7 +1320,7 @@ void StreamSession::KbmWheelStep(KbmWheelPulse *pulse, int code)
 	{
 		pulse->pending--;
 		pulse->pressed = true;
-		kbm_held_inputs.insert(code);
+		KbmPress(code);
 		KbmRecompute();
 		pulse->timer->start(KBM_WHEEL_PRESS_MS);
 	}
@@ -2786,6 +2890,12 @@ void StreamSession::Event(ChiakiEvent *event)
 			break;
 		}
 		case CHIAKI_EVENT_TRIGGER_EFFECTS: {
+			// Games change these between walking and driving, which may one day pick the keys by itself
+			if(const int types = event->trigger_effects.type_left << 8 | event->trigger_effects.type_right; types != trigger_types)
+			{
+				trigger_types = types;
+				CHIAKI_LOGI(GetChiakiLog(), "Trigger effects now 0x%04x", static_cast<unsigned>(types));
+			}
 			if(ps5_trigger_intensity < 0)
 				return;
 			uint8_t type_left = event->trigger_effects.type_left;

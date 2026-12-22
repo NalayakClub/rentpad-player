@@ -47,6 +47,11 @@ Item {
         () => { Chiaki.session = session; },
         () => { check("the session opens the game screen", screen(), "Game");
                 Chiaki.window.hasVideo = true; Chiaki.window.loadingTransitionComplete = true; },
+        () => { Chiaki.window.keysRequested(); check("F2 shows the keys", page().keysShown + " " + Chiaki.window.grabs, "true 0");
+                Chiaki.window.keysRequested(); check("and hides them", page().keysShown, false);
+                Chiaki.session = Object.assign({}, session, { keySet: 1 }); check("driving keys show their badge", page().badgeShown, true);
+                Chiaki.session = Object.assign({}, session, { twoSticks: true }); check("both sticks show the dials", page().dialsShown, true);
+                Chiaki.session = session; },
         () => { check("keys go to the game, not the menus", Chiaki.window.grabs, 0);
                 Chiaki.window.menuRequested(); },
         () => { check("the menu takes the keys", Chiaki.window.grabs, 1);

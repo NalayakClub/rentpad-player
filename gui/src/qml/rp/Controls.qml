@@ -1,4 +1,5 @@
 import QtQuick
+import org.streetpea.chiaking
 import rentpad.player
 import "."
 
@@ -10,12 +11,15 @@ Page {
     title: "Controls"
     intro: "Play with your keyboard and mouse, or plug in a controller and just start. Click any row, then press the key or mouse button you want."
     property bool inGame: false
+    property int keySet: inGame && Chiaki.session && Chiaki.session.keySet ? Chiaki.session.keySet : 0
+    readonly property var all: RentPad.keys
+    readonly property var shown: all.filter((k) => k.set === keySet)
     signal finished()
     Keys.onPressed: (e) => { if (inGame && e.key === Qt.Key_F1) { e.accepted = true; finished(); } }
     onBack: inGame ? finished() : root.closeDialog()
 
     function begin(action) { note = ""; listening = action; catcher.forceActiveFocus(); }
-    function keyFor(action) { const k = RentPad.keys.find((e) => e.action === action); return k && k.inputs.length ? k.inputs[0] : "–"; }
+    function keyFor(action) { const k = shown.find((e) => e.action === action); return k && k.inputs.length ? k.inputs[0] : "–"; }
     function done(result) { note = result; listening = ""; }
 
     Item {
@@ -25,17 +29,32 @@ Page {
             if (!page.listening) return;
             e.accepted = true;
             if (e.isAutoRepeat) return;
-            page.done(RentPad.bindKey(page.listening, e.key));
+            page.done(RentPad.bindKey(page.keySet, page.listening, e.key));
         }
         onActiveFocusChanged: if (!activeFocus) page.listening = ""
     }
     Txt { width: parent.width; visible: page.note !== ""; color: Theme.amber; text: page.note }
+    Setting { name: "Keys for"; about: RentPad.gtaKeys ? "Laid out like GTA on a PC, with names from GTA 6" : "Good for most games"
+        Pick { value: RentPad.gtaKeys; options: [{ value: true, label: "GTA" }, { value: false, label: "Other games" }]; onPicked: (v) => { page.keySet = 0; page.listening = ""; RentPad.gtaKeys = v; } } }
+    Setting { name: "Show the keys while you play"; about: "Press F2 in the game. Press it again to hide them"; KeyCap { text: "F2" } }
     Setting { name: "Aim speed"; about: "F9 and F10 change it while you play"; Slide { width: 260; label: "Aim speed"; from: 0.02; to: 0.4; step: 0.01; value: RentPad.sensitivity; onMoved: (v) => RentPad.sensitivity = v } }
     Setting { name: "Look around with the mouse"; about: RentPad.mouseLook ? "Click the game to start, F8 gives the pointer back" : "The pointer stays on screen. Look with " + ["rs_up", "rs_left", "rs_down", "rs_right"].map(page.keyFor).join(" ") + ", or press F8 for the mouse"; Switch { label: "Look around with the mouse"; checked: RentPad.mouseLook; onToggled: (v) => RentPad.mouseLook = v } }
     Setting { name: "Flip up and down"; about: "Push the mouse forward to look down"; Switch { label: "Flip up and down"; checked: RentPad.invertY; onToggled: (v) => RentPad.invertY = v } }
 
+    Item {
+        width: parent.width; height: tabs.height + 14
+        Pick {
+            id: tabs
+            anchors.bottom: parent.bottom
+            value: page.keySet
+            options: [{ value: 0, label: "Walking" }, { value: 1, label: "Driving" }, { value: 2, label: "Flying" }].filter((o) => page.all.some((k) => k.set === o.value))
+            onPicked: (v) => { page.listening = ""; page.keySet = v; }
+        }
+        Txt { anchors { left: tabs.right; leftMargin: 18; right: parent.right; verticalCenter: tabs.verticalCenter } font.pixelSize: 15; color: Theme.muted
+            text: page.keySet === 0 ? "A car needs other keys than your feet, so each has its own set." : "In the game, " + page.keyFor(page.keySet === 2 ? "flying_keys" : "driving_keys") + " turns these on and off." + (RentPad.gtaKeys ? " Getting out turns them off too." : "") }
+    }
     Repeater {
-        model: ["Move", "Look", "Triggers", "Buttons", "D-pad"]
+        model: ["Switch", "Move", "Triggers", "Buttons", "D-pad", "Look"]
         Column {
             id: group
             required property string modelData
@@ -43,13 +62,13 @@ Page {
             width: parent.width
             spacing: 10
             topPadding: 14
-            Txt { heading: true; font.pixelSize: 30; text: ({ Triggers: "Shoulders and triggers", Look: "Look with the keyboard" })[group.modelData] || group.modelData }
+            Txt { heading: true; font.pixelSize: 30; text: ({ Switch: "Change keys, move both sticks", Move: ["Move", "Steer", "Fly"][page.keySet], Triggers: "Triggers and stick presses", Look: "Look with the keyboard" })[group.modelData] || group.modelData }
             Grid {
                 width: parent.width
                 columns: width > 700 ? 2 : 1
                 columnSpacing: 12; rowSpacing: 10
                 Repeater {
-                    model: RentPad.keys.filter((k) => k.group === group.modelData)
+                    model: page.shown.filter((k) => k.group === group.modelData)
                     Rectangle {
                         id: key
                         required property var modelData
@@ -66,8 +85,10 @@ Page {
                         Keys.onReturnPressed: page.begin(modelData.action)
                         Keys.onSpacePressed: page.begin(modelData.action)
                         Behavior on color { ColorAnimation { duration: Theme.quick } }
-                        Txt { x: 20; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; text: key.modelData.label }
+                        PadCap { x: 14; anchors.verticalCenter: parent.verticalCenter; pad: key.modelData.pad }
+                        Txt { anchors { left: parent.left; leftMargin: key.modelData.pad ? 92 : 20; right: caps.left; rightMargin: 10; verticalCenter: parent.verticalCenter } font.pixelSize: 15; lineHeight: 0.95; text: key.modelData.label }
                         Row {
+                            id: caps
                             anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
                             spacing: 6
                             Txt { visible: key.waiting; font.pixelSize: 15; color: Theme.pink; font.weight: Font.DemiBold; text: "Press a key…" }
@@ -80,12 +101,12 @@ Page {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             acceptedButtons: key.waiting ? Qt.AllButtons : Qt.LeftButton
-                            onClicked: (e) => key.waiting ? page.done(RentPad.bindMouse(key.modelData.action, e.button)) : page.begin(key.modelData.action)
+                            onClicked: (e) => key.waiting ? page.done(RentPad.bindMouse(page.keySet, key.modelData.action, e.button)) : page.begin(key.modelData.action)
                         }
                     }
                 }
             }
         }
     }
-    Setting { name: "Always the same"; about: "F1 menu  ·  F8 free the mouse  ·  F9 slower aim  ·  F10 faster aim  ·  F11 full screen"; Btn { size: 15; text: "Put my keys back"; onClicked: { RentPad.resetKeys(); page.note = "Your keys are back to how they came."; } } }
+    Setting { name: "Always the same"; about: "F1 menu  ·  F2 show the keys  ·  F8 free the mouse  ·  F9 slower aim  ·  F10 faster aim  ·  F11 full screen"; Btn { size: 15; text: "Put my keys back"; onClicked: { RentPad.resetKeys(); page.note = "Your keys are back to how they came."; } } }
 }

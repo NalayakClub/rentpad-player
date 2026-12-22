@@ -185,6 +185,7 @@ signals:
     void zoomFactorChanged();
     void videoPresetChanged();
     void menuRequested();
+    void keysRequested();
     void mouseCapturedChanged();
     void directStreamChanged();
     void queueDepthAverageChanged();

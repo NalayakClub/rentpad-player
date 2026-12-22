@@ -25,10 +25,23 @@ enum class Action
 	LsUp, LsDown, LsLeft, LsRight,
 	RsUp, RsDown, RsLeft, RsRight,
 	Walk,
+	Focus,       // L3 and R3 together
+	TwoSticks,   // turns "both sticks" on or off, see StickPair
+	DrivingKeys, // changes to the driving keys and back
+	FlyingKeys,
 	Count
 };
 
 constexpr size_t ActionCount = static_cast<size_t>(Action::Count);
+
+// One key can't mean the same thing on foot and in a car: W walks there and is the R2 trigger here.
+// So there is a set of keys for each, and the player changes over with a key.
+enum class KeySet { Walking, Driving, Flying };
+constexpr size_t KeySetCount = 3;
+const char *KeySetSection(KeySet set); // its section in the profile file
+
+// Which keys a game starts out with
+enum class Layout { Standard, Gta };
 
 const char *ActionName(Action action);
 std::optional<Action> ParseActionName(const std::string &name);
@@ -88,12 +101,18 @@ struct Profile
 {
 	AimConfig aim;
 	bool click_to_capture = true;
-	std::vector<Binding> bindings;
+	// In a vehicle, Triangle gets out: go back to the walking keys by itself
+	bool triangle_leaves_vehicle = false;
+	std::array<std::vector<Binding>, KeySetCount> sets;
+	const std::vector<Binding> &Keys(KeySet set) const { return sets[static_cast<size_t>(set)]; }
 	std::vector<std::string> warnings;
 };
 
 Profile ParseProfile(const std::string &text);
-const char *DefaultProfileText();
+// Also adds the layout's own keys for buttons the file says nothing about (a file from an older
+// version), as long as the key isn't already used for something else.
+Profile ParseProfile(const std::string &text, Layout layout);
+const char *DefaultProfileText(Layout layout = Layout::Standard);
 
 // Converts relative mouse motion into a right stick position.
 class AimMapper
@@ -119,6 +138,27 @@ struct PadOutput
 	uint32_t buttons = 0;
 	uint8_t l2 = 0, r2 = 0;
 	int16_t left_x = 0, left_y = 0, right_x = 0, right_y = 0;
+};
+
+// Both sticks at once, staying where they are put. Starting a car in GTA 6 means holding each stick
+// at its own angle, which four direction keys can't do. Here the keys push the left stick and the
+// mouse pushes the right one, and pushing along the edge turns it.
+class StickPair
+{
+	public:
+		void Reset() { *this = StickPair(); }
+		void AddMouse(double dx, double dy) { mouse_x += dx; mouse_y += dy; }
+		// Returns true if a stick moved. mouse_gain is stick travel per mouse count.
+		bool Update(double dt_ms, const std::array<bool, ActionCount> &held, double mouse_gain);
+		void Output(PadOutput *out) const;
+		double LeftX() const { return left_x; }
+		double LeftY() const { return left_y; }
+		double RightX() const { return right_x; }
+		double RightY() const { return right_y; }
+
+	private:
+		double left_x = 0.0, left_y = 0.0, right_x = 0.0, right_y = 0.0;
+		double mouse_x = 0.0, mouse_y = 0.0;
 };
 
 PadOutput ComputePad(const std::array<bool, ActionCount> &held, double walk_scale);

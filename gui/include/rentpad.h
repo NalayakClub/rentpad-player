@@ -54,7 +54,9 @@ class RentPad : public QObject
 	Q_PROPERTY(int secondsLeft READ SecondsLeft NOTIFY tick)
 	Q_PROPERTY(double progress READ Progress NOTIFY tick)
 	Q_PROPERTY(bool waitingForSignIn READ WaitingForSignIn NOTIFY waitingForSignInChanged)
+	// Every button in every key set: set (0 walking, 1 driving, 2 flying), action, label, pad, group, inputs
 	Q_PROPERTY(QVariantList keys READ Keys NOTIFY keysChanged)
+	Q_PROPERTY(bool gtaKeys READ GtaKeys WRITE SetGtaKeys NOTIFY keysChanged)
 	Q_PROPERTY(double sensitivity READ Sensitivity WRITE SetSensitivity NOTIFY keysChanged)
 	Q_PROPERTY(bool invertY READ InvertY WRITE SetInvertY NOTIFY keysChanged)
 	Q_PROPERTY(bool mouseLook READ MouseLook WRITE SetMouseLook NOTIFY keysChanged)
@@ -81,6 +83,8 @@ public:
 	bool WaitingForSignIn() const { return clipboard_timer.isActive(); }
 
 	QVariantList Keys() const;
+	bool GtaKeys() const;
+	void SetGtaKeys(bool value);
 	double Sensitivity() const;
 	void SetSensitivity(double value);
 	bool InvertY() const;
@@ -112,8 +116,8 @@ public:
 	Q_INVOKABLE QString clipboardText() const;
 
 	// Returns an empty string, or why the key can't be used.
-	Q_INVOKABLE QString bindKey(const QString &action, int key);
-	Q_INVOKABLE QString bindMouse(const QString &action, int button);
+	Q_INVOKABLE QString bindKey(int set, const QString &action, int key);
+	Q_INVOKABLE QString bindMouse(int set, const QString &action, int button);
 	Q_INVOKABLE void resetKeys();
 
 signals:
@@ -133,7 +137,7 @@ private:
 	qint64 Now() const;
 	void OnSecond();
 	void CheckClipboard();
-	QString Bind(const QString &action, const QString &input);
+	QString Bind(int set, const QString &action, const QString &input);
 
 	rentpad::Booking booking;
 	qint64 clock_skew_ms = 0;

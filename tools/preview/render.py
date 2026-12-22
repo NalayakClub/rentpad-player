@@ -30,7 +30,7 @@ PS5 = [{"name": "PS5-Home", "duid": "x", "ps5": True, "registered": True, "displ
 TWO = PS5 + [{**PS5[0], "name": "Living room PS5"}]
 IN = {"psnRefreshToken": "x", "psnAccountId": "x"}
 LIVE = {"hasBooking": True, "game": "Marvel’s Spider-Man 2", "host": "Aarav", "timeRange": "7:00 pm – 9:00 pm", "phase": "live", "secondsLeft": 5025, "progress": 0.3}
-SESSION = {"connected": True, "muted": True, "cantDisplay": False, "measuredBitrate": 14.2, "averagePacketLoss": 0.001, "host": "x", "framesLost": 0}
+SESSION = {"connected": True, "muted": True, "cantDisplay": False, "measuredBitrate": 14.2, "averagePacketLoss": 0.001, "host": "x", "framesLost": 0, "keySet": 0, "twoSticks": False, "sticks": [0, 0, 0, 0]}
 playing = [("set", "chiaki", {"session": SESSION}), ("set", "window", {"hasVideo": True, "loadingTransitionComplete": True})]
 card = lambda status, text="", help="": {"status": status, "text": text, "help": help}
 GPU = "NVIDIA GeForce RTX 3050 Laptop GPU"
@@ -55,10 +55,16 @@ shots = {
     "game-menu": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "window", "menuRequested", [])], 1),
     "game-controls": ("Game", [("set", "rentpad", LIVE)] + playing, [("item", "openControls")], 1),
     "game-hint": ("Game", [("set", "rentpad", {**LIVE, "mouseLook": False})] + playing, [], 1),
+    "game-keys": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "window", "keysRequested", [])], 1),
+    "game-keys-drive": ("Game", [("set", "rentpad", LIVE)] + playing + [("set", "chiaki", {"session": {**SESSION, "keySet": 1}})], [("send", "window", "keysRequested", [])], 1),
+    "game-drive": ("Game", [("set", "rentpad", LIVE)] + playing + [("set", "chiaki", {"session": {**SESSION, "keySet": 1}})], [], 1),
+    "game-sticks": ("Game", [("set", "rentpad", LIVE)] + playing + [("set", "window", {"mouseCaptured": True}), ("set", "chiaki", {"session": {**SESSION, "twoSticks": True, "sticks": [1, 0, -0.94, 0.34]}})], [], 1),
     "game-leave": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "chiaki", "sessionStopDialogRequested", [])], 1),
     "game-problem": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "chiaki", "sessionError", ["Session stopped", "The PS5 closed the connection."]), ("set", "chiaki", {"session": None})], 0),
     "ended": ("Ended", [("set", "rentpad", {**LIVE, "phase": "over", "secondsLeft": 0})], [], 0),
     "controls": ("Controls", [], [], 0),
+    "controls-drive": ("Controls", [], [("itemset", {"keySet": 1})], 0),
+    "controls-other": ("Controls", [("set", "rentpad", {"gtaKeys": False})], [], 0),
     "check-run": ("PcCheck", [("set", "check", {"due": True})], [("set", "check", {"graphics": card("good", GPU), "video": card("run", "Playing a short clip")})], 0),
     "check-good": ("PcCheck", [("set", "check", {"finished": True, "verdict": "good", "graphics": card("good", GPU), "video": card("good", "Up to 412 pictures a second"), "internet": card("good", "86 Mbps, steady")})], [], 0),
     "check-warn": ("PcCheck", [("set", "check", {"finished": True, "verdict": "warn", "needsRestart": True, "graphics": card("good", GPU, "One of the two ways to draw doesn’t work here, so the app switched to the other."), "video": card("good", "Up to 412 pictures a second"), "internet": card("warn", "31 Mbps, but unsteady", "The picture may stutter. A cable, or sitting closer to the Wi-Fi, helps the most.")})], [], 0),
@@ -74,6 +80,8 @@ def act(view, steps):
     for step in steps:
         if step[0] == "item":
             QMetaObject.invokeMethod(root.property("item"), step[1], Qt.DirectConnection)
+        elif step[0] == "itemset":
+            for k, v in step[1].items(): root.property("item").setProperty(k, v)
         else:
             QMetaObject.invokeMethod(root, step[0], Qt.DirectConnection, Q_ARG("QVariant", json.dumps(step[1:])))
 

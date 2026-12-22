@@ -15,6 +15,13 @@ FocusScope {
     property bool leaving: false
     property bool controlsOpen: false
     property bool askPin: false
+    property bool keysOpen: false
+    readonly property bool keysShown: playing && keysOpen && !takesInput
+    readonly property int keySet: Chiaki.session && Chiaki.session.keySet ? Chiaki.session.keySet : 0
+    readonly property bool dialsShown: playing && !takesInput && Chiaki.session !== null && Chiaki.session.twoSticks === true
+    // Stays up the whole time: with these keys on, W no longer walks
+    readonly property bool badgeShown: playing && !takesInput && keySet > 0 && !keysOpen
+    function keyFor(action) { const k = RentPad.keys.find((e) => e.set === keySet && e.action === action); return k && k.inputs.length ? k.inputs[0] : "–"; }
     property int warned: 0
     // With the OpenGL fallback the video can't be drawn under a menu, so it gets its own window
     readonly property bool ownWindow: Chiaki.window.runtimeRendererBackend === 1
@@ -23,7 +30,7 @@ FocusScope {
     readonly property bool takesInput: menuOpen || controlsOpen || askPin || blocked || problem !== ""
     readonly property bool lastMinute: RentPad.phase === "live" && RentPad.secondsLeft <= 60
     readonly property bool clockShown: playing && RentPad.hasBooking && !menuOpen && !controlsOpen && (intro.running || warnTimer.running || lastMinute)
-    readonly property bool hintShown: playing && !menuOpen && !controlsOpen && !blocked && !Chiaki.window.mouseCaptured && Chiaki.settings.keyboardEnabled && hint.running
+    readonly property bool hintShown: playing && !menuOpen && !controlsOpen && !blocked && !keysOpen && !Chiaki.window.mouseCaptured && Chiaki.settings.keyboardEnabled && hint.running
 
     onTakesInputChanged: {
         if (takesInput)
@@ -36,6 +43,10 @@ FocusScope {
     onPlayingChanged: if (playing) { intro.restart(); hint.restart(); }
     onClockShownChanged: Chiaki.window.requestOverlayUpdate()
     onHintShownChanged: Chiaki.window.requestOverlayUpdate()
+    onKeysShownChanged: Chiaki.window.requestOverlayUpdate()
+    onKeySetChanged: Chiaki.window.requestOverlayUpdate()
+    onDialsShownChanged: Chiaki.window.requestOverlayUpdate()
+    onBadgeShownChanged: Chiaki.window.requestOverlayUpdate()
 
     function refreshLoading() { loading = !(Chiaki.window.loadingTransitionComplete || (Chiaki.settings.audioVideoDisabled & 0x02)); }
     function openMenu(confirmLeave) {
@@ -100,11 +111,14 @@ FocusScope {
             }
         }
         function onMenuRequested() { game.controlsOpen ? game.closeControls() : game.menuOpen ? game.closeMenu() : game.openMenu(false); }
+        function onKeysRequested() { if (game.playing && !game.takesInput) game.keysOpen = !game.keysOpen; }
         function onMouseCapturedChanged() { if (!Chiaki.window.mouseCaptured) hint.restart(); }
     }
     Connections {
         target: Chiaki.session
+        ignoreUnknownSignals: true
         function onConnectedChanged() { if (Chiaki.settings.audioVideoDisabled & 0x02) game.loading = false; }
+        function onSticksChanged() { if (game.dialsShown) Chiaki.window.requestOverlayUpdate(); }
     }
     Connections {
         target: RentPad
@@ -171,12 +185,35 @@ FocusScope {
             Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; wrapMode: Text.NoWrap; visible: RentPad.mouseLook; text: "Click to look with the mouse" }
             KeyCap { anchors.verticalCenter: parent.verticalCenter; text: "F8" }
             Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; color: Theme.muted; wrapMode: Text.NoWrap; text: RentPad.mouseLook ? "gives the pointer back" : "looks with the mouse" }
+            KeyCap { anchors.verticalCenter: parent.verticalCenter; text: "F2" }
+            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; color: Theme.muted; wrapMode: Text.NoWrap; text: "shows the keys" }
             KeyCap { anchors.verticalCenter: parent.verticalCenter; text: "F1" }
-            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; color: Theme.muted; wrapMode: Text.NoWrap; text: "menu and keys" }
+            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; color: Theme.muted; wrapMode: Text.NoWrap; text: "menu" }
         }
     }
     ClockPill { visible: game.clockShown && !game.ownWindow; anchors { top: parent.top; topMargin: 22; horizontalCenter: parent.horizontalCenter } }
     HintPill { visible: game.hintShown && !game.ownWindow; anchors { bottom: parent.bottom; bottomMargin: 34; horizontalCenter: parent.horizontalCenter } }
+
+    component Badge: Pill {
+        height: 44
+        radius: 22
+        Row {
+            height: parent.height
+            spacing: 10
+            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 15; font.weight: Font.DemiBold; wrapMode: Text.NoWrap; text: game.keySet === 2 ? "Flying keys" : "Driving keys" }
+            KeyCap { anchors.verticalCenter: parent.verticalCenter; text: game.keyFor(game.keySet === 2 ? "flying_keys" : "driving_keys") }
+            Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 15; color: Theme.muted; wrapMode: Text.NoWrap; text: "to walk" }
+        }
+    }
+    Badge { visible: game.badgeShown && !game.ownWindow; anchors { right: parent.right; bottom: parent.bottom; margins: 22 } }
+    StickDials { visible: game.dialsShown && !game.ownWindow; anchors { bottom: parent.bottom; bottomMargin: 30; horizontalCenter: parent.horizontalCenter } }
+    Loader {
+        active: game.keysShown && !game.ownWindow
+        anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
+        scale: item ? Math.min(1, (game.height - 40) / item.height) : 1
+        transformOrigin: Item.Left
+        sourceComponent: KeysCard { keySet: game.dialsShown ? 0 : game.keySet }
+    }
 
     // ---- Things the PS5 won't show ----
     Item {
@@ -249,11 +286,30 @@ FocusScope {
         width: game.width; height: game.height
         PinCard { anchors.fill: parent; focus: true; visible: parent.visible; onEntered: (code) => { game.askPin = false; Chiaki.enterPin(code); } onCancelled: { game.askPin = false; Chiaki.stopSession(false); } }
     }
+    component Glass: Floating { flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus }
+    Glass {
+        visible: game.ownWindow && game.badgeShown
+        width: ownBadge.width; height: ownBadge.height
+        x: game.corner.x + game.width - width - 22; y: game.corner.y + game.height - height - 22
+        Badge { id: ownBadge }
+    }
+    Glass {
+        visible: game.ownWindow && game.dialsShown
+        width: ownDials.width; height: ownDials.height
+        x: game.corner.x + (game.width - width) / 2; y: game.corner.y + game.height - height - 30
+        StickDials { id: ownDials }
+    }
+    Glass {
+        visible: game.ownWindow && game.keysShown
+        width: ownKeys.width * ownKeys.scale; height: ownKeys.height * ownKeys.scale
+        x: game.corner.x + 20; y: game.corner.y + (game.height - height) / 2
+        KeysCard { id: ownKeys; keySet: game.dialsShown ? 0 : game.keySet; scale: Math.min(1, (game.height - 40) / height); transformOrigin: Item.TopLeft }
+    }
     Floating {
         flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
         visible: game.ownWindow && (game.clockShown || game.hintShown)
         x: game.corner.x + (game.width - width) / 2; y: game.corner.y + 20
-        width: 640; height: 116
+        width: 760; height: 116
         Column {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 10

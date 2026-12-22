@@ -45,6 +45,9 @@
 #include <QThread>
 #include <QWaitCondition>
 #include <QAtomicInteger>
+#include <QVariantList>
+
+#include <array>
 #if CHIAKI_GUI_ENABLE_SPEEX
 #include <QQueue>
 #include <speex/speex_echo.h>
@@ -162,6 +165,10 @@ class StreamSession : public QObject
 	Q_PROPERTY(bool muted READ GetMuted WRITE SetMuted NOTIFY MutedChanged)
 	Q_PROPERTY(bool cantDisplay READ GetCantDisplay NOTIFY CantDisplayChanged)
 	Q_PROPERTY(int framesLost READ GetFramesLost NOTIFY FramesLostChanged)
+	// Keys in use: 0 walking, 1 driving, 2 flying
+	Q_PROPERTY(int keySet READ GetKeySet WRITE SetKeySet NOTIFY KeySetChanged)
+	Q_PROPERTY(bool twoSticks READ GetTwoSticks NOTIFY KeySetChanged)
+	Q_PROPERTY(QVariantList sticks READ GetSticks NOTIFY SticksChanged)
 
 	private:
 		SessionLog log;
@@ -331,7 +338,15 @@ class StreamSession : public QObject
 		bool kbm_active = false;
 		kbm::Profile kbm_profile;
 		kbm::AimMapper kbm_aim;
-		QHash<int, QList<kbm::Action>> kbm_bindings;
+		std::array<QHash<int, QList<kbm::Action>>, kbm::KeySetCount> kbm_bindings;
+		kbm::KeySet kbm_set = kbm::KeySet::Walking;
+		bool kbm_two_sticks = false;
+		kbm::StickPair kbm_sticks;
+		std::array<bool, kbm::ActionCount> kbm_held = {};
+		double kbm_tick_ms = 0, kbm_sticks_shown_ms = 0;
+		bool kbm_sticks_dirty = false;
+		int kbm_exit_input = 0; // the key that got out of a vehicle, while it's still down
+		int trigger_types = -1;
 		QSet<int> kbm_held_inputs;
 		kbm::PadOutput kbm_pad;
 		int16_t kbm_aim_x = 0, kbm_aim_y = 0;
@@ -341,6 +356,9 @@ class StreamSession : public QObject
 		KbmWheelPulse kbm_wheel_up, kbm_wheel_down;
 		int kbm_wheel_accum = 0;
 		void KbmLoadProfile();
+		const QHash<int, QList<kbm::Action>> &KbmKeys() const;
+		void KbmPress(int code);
+		void KbmSetTwoSticks(bool on);
 		void KbmRecompute();
 		void KbmApplyState();
 		void KbmTick();
@@ -401,6 +419,10 @@ class StreamSession : public QObject
 		void HandleMouseMoveEvent(QMouseEvent *event, qreal width, qreal height);
 
 		bool KbmActive() const { return kbm_active; }
+		int GetKeySet() const { return static_cast<int>(kbm_set); }
+		void SetKeySet(int set);
+		bool GetTwoSticks() const { return kbm_two_sticks; }
+		QVariantList GetSticks() const { return { kbm_sticks.LeftX(), kbm_sticks.LeftY(), kbm_sticks.RightX(), kbm_sticks.RightY() }; }
 		// The player's keys work with the mouse free too; only looking around needs it captured
 		void EnsureKbmActive() { if(!kbm_active && keyboard_controller_enabled) SetKbmActive(true); }
 		// Lets go of everything and reads the profile again, after the menu or the Controls page
@@ -436,6 +458,8 @@ class StreamSession : public QObject
 		void MeasuredBitrateChanged();
 		void AveragePacketLossChanged();
 		void FramesLostChanged();
+		void KeySetChanged();
+		void SticksChanged();
 		void MutedChanged();
 		void CantDisplayChanged(bool cant_display);
 		void FecFailure();

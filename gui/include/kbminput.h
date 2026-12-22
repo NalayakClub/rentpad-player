@@ -35,6 +35,11 @@ int KeyEventCode(const QKeyEvent *event);
 // Returns 0 for buttons that cannot be bound.
 int MouseButtonCode(Qt::MouseButton button);
 
+// Each layout keeps its own file, so changing between games never loses anyone's keys.
+Layout CurrentLayout();
+// GTA gets the GTA keys unless the player picks others for it. Empty: no booking.
+void SetGameName(const QString &game);
+void ChooseLayout(Layout layout);
 QString ProfilePath();
 // Reads the profile, writing the default one first if the file does not exist.
 Profile LoadProfile(QString *error);
