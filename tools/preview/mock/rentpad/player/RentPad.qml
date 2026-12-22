@@ -24,6 +24,8 @@ QtObject {
     }
     property bool invertY: false
     property bool mouseLook: true
+    property bool autoKeys: true
+    property bool flyWithMouse: true
     property bool waitingForSignIn: false
     readonly property string version: "0.1.0"
     property QtObject check: QtObject {

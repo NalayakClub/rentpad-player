@@ -25,6 +25,15 @@ FocusScope {
     // Your keys over the game's own button symbols
     readonly property bool promptsOn: playing && !takesInput && RentPad.hints.wanted && !Chiaki.controllers.length && Chiaki.settings.keyboardEnabled
     Binding { target: RentPad.hints; property: "active"; value: game.promptsOn }
+    // How to take off, for a while after the flying keys come on
+    readonly property bool flyHelp: playing && !takesInput && keySet === 2 && !dialsShown && !keysOpen && flyTimer.running
+    // Got into something that isn't a car. Stops asking once you know.
+    property int flyAsks: 3
+    readonly property bool askFly: playing && !takesInput && keySet === 0 && !dialsShown && !keysOpen && askTimer.running
+    onFlyHelpChanged: Chiaki.window.requestOverlayUpdate()
+    onAskFlyChanged: Chiaki.window.requestOverlayUpdate()
+    Timer { id: flyTimer; interval: 20000 }
+    Timer { id: askTimer; interval: 7000 }
     property string speedName
     property double speed: 1
     readonly property bool speedShown: playing && !takesInput && speedTimer.running
@@ -36,7 +45,7 @@ FocusScope {
     readonly property bool takesInput: menuOpen || controlsOpen || askPin || blocked || problem !== ""
     readonly property bool lastMinute: RentPad.phase === "live" && RentPad.secondsLeft <= 60
     readonly property bool clockShown: playing && RentPad.hasBooking && !menuOpen && !controlsOpen && (intro.running || warnTimer.running || lastMinute)
-    readonly property bool hintShown: playing && !menuOpen && !controlsOpen && !blocked && !keysOpen && !Chiaki.window.mouseCaptured && Chiaki.settings.keyboardEnabled && hint.running
+    readonly property bool hintShown: playing && !menuOpen && !controlsOpen && !blocked && !keysOpen && !flyHelp && !askFly && !Chiaki.window.mouseCaptured && Chiaki.settings.keyboardEnabled && hint.running
 
     onTakesInputChanged: {
         if (takesInput)
@@ -50,7 +59,11 @@ FocusScope {
     onClockShownChanged: Chiaki.window.requestOverlayUpdate()
     onHintShownChanged: Chiaki.window.requestOverlayUpdate()
     onKeysShownChanged: Chiaki.window.requestOverlayUpdate()
-    onKeySetChanged: Chiaki.window.requestOverlayUpdate()
+    onKeySetChanged: {
+        askTimer.stop();
+        if (keySet === 2) { flyAsks = 0; flyTimer.restart(); } else flyTimer.stop();
+        Chiaki.window.requestOverlayUpdate();
+    }
     onDialsShownChanged: Chiaki.window.requestOverlayUpdate()
     onBadgeShownChanged: Chiaki.window.requestOverlayUpdate()
     onSpeedShownChanged: Chiaki.window.requestOverlayUpdate()
@@ -129,6 +142,7 @@ FocusScope {
         ignoreUnknownSignals: true
         function onConnectedChanged() { if (Chiaki.settings.audioVideoDisabled & 0x02) game.loading = false; }
         function onMouseSpeedChanged(aiming, speed) { game.speedName = aiming ? "Aim speed" : "Look speed"; game.speed = speed; speedTimer.restart(); Chiaki.window.requestOverlayUpdate(); }
+        function onMaybeFlying() { if (game.playing && game.flyAsks > 0) { game.flyAsks--; askTimer.restart(); } }
         function onSticksChanged() { if (game.dialsShown) Chiaki.window.requestOverlayUpdate(); }
     }
     Connections {
@@ -236,7 +250,39 @@ FocusScope {
             Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 15; color: Theme.muted; wrapMode: Text.NoWrap; text: "to walk" }
         }
     }
-    Badge { visible: game.badgeShown && !game.ownWindow; anchors { right: parent.right; bottom: parent.bottom; margins: 22 } }
+    component Say: Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; wrapMode: Text.NoWrap }
+    component FlyPill: Pill {
+        readonly property bool byMouse: RentPad.flyWithMouse && Chiaki.window.mouseCaptured
+        Row {
+            height: parent.height
+            spacing: 10
+            Say { text: "Hold" }
+            KeyCap { anchors.verticalCenter: parent.verticalCenter; text: game.keyFor("r2") }
+            Say { text: "for speed, then hold" }
+            KeyCap { anchors.verticalCenter: parent.verticalCenter; text: game.keyFor("ls_down") }
+            Say { text: byMouse ? "or pull the mouse back to climb" : "to climb" }
+            KeyCap { anchors.verticalCenter: parent.verticalCenter; text: game.keyFor("square") }
+            KeyCap { anchors.verticalCenter: parent.verticalCenter; text: game.keyFor("circle") }
+            Say { color: Theme.muted; text: "turn" }
+            KeyCap { anchors.verticalCenter: parent.verticalCenter; text: game.keyFor("l3") }
+            Say { color: Theme.muted; text: "wheels" }
+            KeyCap { anchors.verticalCenter: parent.verticalCenter; text: game.keyFor("triangle") }
+            Say { color: Theme.muted; text: "get out" }
+        }
+    }
+    component AskFlyPill: Pill {
+        Row {
+            height: parent.height
+            spacing: 10
+            Say { text: "In a plane or helicopter? Press" }
+            KeyCap { anchors.verticalCenter: parent.verticalCenter; text: game.keyFor("flying_keys") }
+            Say { text: "to fly" }
+        }
+    }
+    FlyPill { visible: game.flyHelp && !game.ownWindow; anchors { bottom: parent.bottom; bottomMargin: 34; horizontalCenter: parent.horizontalCenter } }
+    AskFlyPill { visible: game.askFly && !game.ownWindow; anchors { bottom: parent.bottom; bottomMargin: 34; horizontalCenter: parent.horizontalCenter } }
+    // Top right: games put their own button prompts at the bottom
+    Badge { visible: game.badgeShown && !game.ownWindow; anchors { right: parent.right; top: parent.top; margins: 22 } }
     StickDials { visible: game.dialsShown && !game.ownWindow; anchors { bottom: parent.bottom; bottomMargin: 30; horizontalCenter: parent.horizontalCenter } }
     Loader {
         active: game.keysShown && !game.ownWindow
@@ -333,8 +379,20 @@ FocusScope {
     Glass {
         visible: game.ownWindow && game.badgeShown
         width: ownBadge.width; height: ownBadge.height
-        x: game.corner.x + game.width - width - 22; y: game.corner.y + game.height - height - 22
+        x: game.corner.x + game.width - width - 22; y: game.corner.y + 22
         Badge { id: ownBadge }
+    }
+    Glass {
+        visible: game.ownWindow && game.flyHelp
+        width: ownFly.width; height: ownFly.height
+        x: game.corner.x + (game.width - width) / 2; y: game.corner.y + game.height - height - 34
+        FlyPill { id: ownFly }
+    }
+    Glass {
+        visible: game.ownWindow && game.askFly
+        width: ownAsk.width; height: ownAsk.height
+        x: game.corner.x + (game.width - width) / 2; y: game.corner.y + game.height - height - 34
+        AskFlyPill { id: ownAsk }
     }
     Glass {
         visible: game.ownWindow && game.dialsShown

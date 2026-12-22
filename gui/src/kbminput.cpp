@@ -168,7 +168,7 @@ static QByteArray FirstProfileText(Layout layout)
 	if(other.open(QIODevice::ReadOnly | QIODevice::Text))
 	{
 		const IniDocument old = IniDocument::Parse(other.readAll().toStdString());
-		if(!NeedsUpgrade(old.ToString()))
+		if(old.Get("mouse", "look_speed"))
 			for(const auto &[key, value] : old.Entries("mouse"))
 				doc.Set("mouse", key, value);
 		if(const auto look = old.Get("general", "click_to_capture"))

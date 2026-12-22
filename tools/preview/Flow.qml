@@ -50,6 +50,8 @@ Item {
         () => { Chiaki.window.keysRequested(); check("F2 shows the keys", page().keysShown + " " + Chiaki.window.grabs, "true 0");
                 Chiaki.window.keysRequested(); check("and hides them", page().keysShown, false);
                 Chiaki.session = Object.assign({}, session, { keySet: 1 }); check("driving keys show their badge", page().badgeShown, true);
+                Chiaki.session = Object.assign({}, session, { keySet: 2 }); check("flying keys explain taking off", page().flyHelp + " " + page().hintShown, "true false");
+                Chiaki.session = session; check("and stop when walking", page().flyHelp, false);
                 Chiaki.session = Object.assign({}, session, { twoSticks: true }); check("both sticks show the dials", page().dialsShown, true);
                 Chiaki.session = session;
                 check("prompts are read while playing", RentPad.hints.active, true); },

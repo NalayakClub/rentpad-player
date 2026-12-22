@@ -105,6 +105,10 @@ struct Profile
 	bool click_to_capture = true;
 	// In a vehicle, Triangle gets out: go back to the walking keys by itself
 	bool triangle_leaves_vehicle = false;
+	// Picks the driving keys when the game stiffens the triggers the way it does in a car
+	bool auto_keys = false;
+	// With the flying keys the mouse is the plane's stick instead of the camera
+	bool fly_with_mouse = true;
 	std::array<std::vector<Binding>, KeySetCount> sets;
 	const std::vector<Binding> &Keys(KeySet set) const { return sets[static_cast<size_t>(set)]; }
 	std::vector<std::string> warnings;
@@ -170,6 +174,42 @@ class StickPair
 	private:
 		double left_x = 0.0, left_y = 0.0, right_x = 0.0, right_y = 0.0;
 		double mouse_x = 0.0, mouse_y = 0.0;
+};
+
+// The left stick of a plane. Keys lean it over gradually, so a tap is a small correction and holding
+// one pulls all the way. The mouse pushes it like a real one, and it comes back to the middle slowly.
+class FlightStick
+{
+	public:
+		void Reset() { *this = FlightStick(); }
+		void AddMouse(double dx, double dy) { mouse_x += dx; mouse_y += dy; }
+		// Returns true if the stick moved. +y is back, towards the player: nose up.
+		bool Update(double dt_ms, const std::array<bool, ActionCount> &held, double mouse_gain);
+		void Output(PadOutput *out, double deadzone) const;
+		double X() const { return x; }
+		double Y() const { return y; }
+
+	private:
+		double keys_x = 0.0, keys_y = 0.0, pushed_x = 0.0, pushed_y = 0.0, mouse_x = 0.0, mouse_y = 0.0;
+		double x = 0.0, y = 0.0;
+};
+
+// Tells a car from walking by the resistance GTA 6 puts on the R2 trigger: 0x21 is the gas pedal,
+// 0x25 a gun. A plane has none, just like empty hands, so it can't be told apart this way.
+class VehicleGuess
+{
+	public:
+		// The set to change to, or the current one. Call it all the time.
+		KeySet Update(double now_ms, int right_trigger, KeySet current);
+		// The player changed the keys or got out: believe them until the pedal is gone
+		void PlayerChose() { chosen = true; mine = false; }
+		// The clock starts again from 0
+		void ClockRestarted() { pedal_since = away_since = -1.0; }
+
+	private:
+		static constexpr int gas_pedal = 0x21, gun = 0x25;
+		double pedal_since = -1.0, away_since = -1.0;
+		bool chosen = false, mine = false;
 };
 
 PadOutput ComputePad(const std::array<bool, ActionCount> &held, double walk_scale);

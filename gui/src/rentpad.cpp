@@ -390,8 +390,8 @@ struct GtaLabel
 };
 
 static const GtaLabel gta_labels[] = {
-	{ "ls_up", { "", "Lean forward on a bike", "Nose down" } },
-	{ "ls_down", { "", "Lean back on a bike", "Nose up" } },
+	{ "ls_up", { "", "Lean forward on a bike", "Nose down, dive" } },
+	{ "ls_down", { "", "Lean back on a bike", "Nose up, climb" } },
 	{ "ls_left", { "", "Steer left", "Roll left" } },
 	{ "ls_right", { "", "Steer right", "Roll right" } },
 	{ "walk", { "Walk slowly", "Steer gently", "Fly gently" } },
@@ -625,6 +625,30 @@ bool RentPad::MouseLook() const
 void RentPad::SetMouseLook(bool value)
 {
 	kbm::SaveProfileValue(QStringLiteral("general"), QStringLiteral("click_to_capture"),
+			value ? QStringLiteral("true") : QStringLiteral("false"), nullptr);
+	emit keysChanged();
+}
+
+bool RentPad::AutoKeys() const
+{
+	return kbm::LoadProfile(nullptr).auto_keys;
+}
+
+void RentPad::SetAutoKeys(bool value)
+{
+	kbm::SaveProfileValue(QStringLiteral("general"), QStringLiteral("auto_keys"),
+			value ? QStringLiteral("true") : QStringLiteral("false"), nullptr);
+	emit keysChanged();
+}
+
+bool RentPad::FlyWithMouse() const
+{
+	return kbm::LoadProfile(nullptr).fly_with_mouse;
+}
+
+void RentPad::SetFlyWithMouse(bool value)
+{
+	kbm::SaveProfileValue(QStringLiteral("general"), QStringLiteral("fly_with_mouse"),
 			value ? QStringLiteral("true") : QStringLiteral("false"), nullptr);
 	emit keysChanged();
 }

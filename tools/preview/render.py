@@ -62,6 +62,8 @@ shots = {
     "game-prompts": ("Game", [("set", "rentpad", LIVE)] + playing + [("set", "window", {"mouseCaptured": True})], [("set", "hints", {"prompts": PROMPTS})], 1),
     "game-keys-drive": ("Game", [("set", "rentpad", LIVE)] + playing + [("set", "chiaki", {"session": {**SESSION, "keySet": 1}})], [("send", "window", "keysRequested", [])], 1),
     "game-drive": ("Game", [("set", "rentpad", LIVE)] + playing + [("set", "chiaki", {"session": {**SESSION, "keySet": 1}})], [], 1),
+    "game-fly": ("Game", [("set", "rentpad", LIVE)] + playing + [("set", "window", {"mouseCaptured": True})], [("set", "chiaki", {"session": {**SESSION, "keySet": 2}})], 1),
+    "controls-fly": ("Controls", [], [("itemset", {"keySet": 2})], 0),
     "game-sticks": ("Game", [("set", "rentpad", LIVE)] + playing + [("set", "window", {"mouseCaptured": True}), ("set", "chiaki", {"session": {**SESSION, "twoSticks": True, "sticks": [1, 0, -0.94, 0.34]}})], [], 1),
     "game-leave": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "chiaki", "sessionStopDialogRequested", [])], 1),
     "game-problem": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "chiaki", "sessionError", ["Session stopped", "The PS5 closed the connection."]), ("set", "chiaki", {"session": None})], 0),

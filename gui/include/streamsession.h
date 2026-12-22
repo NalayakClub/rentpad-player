@@ -33,6 +33,7 @@
 #include "settings.h"
 #include "kbmprofile.h"
 
+#include <atomic>
 #include <QObject>
 #include <QHash>
 #include <QSet>
@@ -342,11 +343,14 @@ class StreamSession : public QObject
 		kbm::KeySet kbm_set = kbm::KeySet::Walking;
 		bool kbm_two_sticks = false;
 		kbm::StickPair kbm_sticks;
+		kbm::FlightStick kbm_flight;
+		kbm::VehicleGuess kbm_guess;
+		double kbm_entered_ms = -1; // Triangle pressed on foot, and nothing says into what yet
 		std::array<bool, kbm::ActionCount> kbm_held = {};
 		double kbm_tick_ms = 0, kbm_sticks_shown_ms = 0;
 		bool kbm_sticks_dirty = false;
 		int kbm_exit_input = 0; // the key that got out of a vehicle, while it's still down
-		int trigger_types = -1;
+		std::atomic<int> trigger_types { -1 };
 		QSet<int> kbm_held_inputs;
 		kbm::PadOutput kbm_pad;
 		int16_t kbm_aim_x = 0, kbm_aim_y = 0;
@@ -359,6 +363,7 @@ class StreamSession : public QObject
 		const QHash<int, QList<kbm::Action>> &KbmKeys() const;
 		void KbmPress(int code);
 		bool KbmAiming() const;
+		bool KbmFlying() const { return !kbm_two_sticks && kbm_set == kbm::KeySet::Flying; }
 		void KbmSetTwoSticks(bool on);
 		void KbmRecompute();
 		void KbmApplyState();
@@ -423,7 +428,7 @@ class StreamSession : public QObject
 		int GetKeySet() const { return static_cast<int>(kbm_set); }
 		void SetKeySet(int set);
 		bool GetTwoSticks() const { return kbm_two_sticks; }
-		QVariantList GetSticks() const { return { kbm_sticks.LeftX(), kbm_sticks.LeftY(), kbm_sticks.RightX(), kbm_sticks.RightY() }; }
+		QVariantList GetSticks() const { return KbmFlying() ? QVariantList { kbm_flight.X(), kbm_flight.Y(), 0.0, 0.0 } : QVariantList { kbm_sticks.LeftX(), kbm_sticks.LeftY(), kbm_sticks.RightX(), kbm_sticks.RightY() }; }
 		// The player's keys work with the mouse free too; only looking around needs it captured
 		void EnsureKbmActive() { if(!kbm_active && keyboard_controller_enabled) SetKbmActive(true); }
 		// Lets go of everything and reads the profile again, after the menu or the Controls page
@@ -460,6 +465,8 @@ class StreamSession : public QObject
 		void AveragePacketLossChanged();
 		void FramesLostChanged();
 		void KeySetChanged();
+		// Triangle on foot, and it wasn't a car: perhaps a plane
+		void MaybeFlying();
 		void SticksChanged();
 		void MouseSpeedChanged(bool aiming, double speed);
 		void MutedChanged();

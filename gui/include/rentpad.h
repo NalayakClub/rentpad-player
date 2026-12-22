@@ -62,6 +62,8 @@ class RentPad : public QObject
 	Q_PROPERTY(double aimSpeed READ AimSpeed WRITE SetAimSpeed NOTIFY keysChanged)
 	Q_PROPERTY(bool invertY READ InvertY WRITE SetInvertY NOTIFY keysChanged)
 	Q_PROPERTY(bool mouseLook READ MouseLook WRITE SetMouseLook NOTIFY keysChanged)
+	Q_PROPERTY(bool autoKeys READ AutoKeys WRITE SetAutoKeys NOTIFY keysChanged)
+	Q_PROPERTY(bool flyWithMouse READ FlyWithMouse WRITE SetFlyWithMouse NOTIFY keysChanged)
 	Q_PROPERTY(bool reduceMotion READ ReduceMotion WRITE SetReduceMotion NOTIFY reduceMotionChanged)
 	Q_PROPERTY(QString version READ Version CONSTANT)
 	Q_PROPERTY(PcCheck *check READ Check CONSTANT)
@@ -97,6 +99,10 @@ public:
 	// Off: clicking the game doesn't take the mouse, so the pointer stays on screen
 	bool MouseLook() const;
 	void SetMouseLook(bool value);
+	bool AutoKeys() const;
+	void SetAutoKeys(bool value);
+	bool FlyWithMouse() const;
+	void SetFlyWithMouse(bool value);
 	bool ReduceMotion() const;
 	void SetReduceMotion(bool value);
 	QString Version() const;

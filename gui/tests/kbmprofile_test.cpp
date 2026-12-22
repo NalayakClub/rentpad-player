@@ -10,7 +10,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 #include <string>
+#include <utility>
 
 static int failures = 0;
 
@@ -293,6 +295,114 @@ static void TestLayouts()
 	}
 }
 
+static std::array<bool, ActionCount> Holding(std::initializer_list<Action> actions)
+{
+	std::array<bool, ActionCount> held {};
+	for(Action a : actions)
+		held[static_cast<size_t>(a)] = true;
+	return held;
+}
+
+static void TestFlightStick()
+{
+	FlightStick s;
+	PadOutput out;
+	// a tap is a small pull, holding it pulls all the way
+	for(int i = 0; i < 20; i++)
+		s.Update(4.0, Holding({ Action::LsDown }), 0.006);
+	CHECK(s.Y() > 0.1 && s.Y() < 0.3 && s.X() == 0.0);
+	for(int i = 0; i < 100; i++)
+		s.Update(4.0, Holding({ Action::LsDown }), 0.006);
+	s.Output(&out, 0.12);
+	CHECK(s.Y() == 1.0 && out.left_y == 32767 && out.left_x == 0);
+	for(int i = 0; i < 50; i++)
+		s.Update(4.0, Holding({}), 0.006);
+	s.Output(&out, 0.12);
+	CHECK(s.Y() == 0.0 && out.left_y == 0);
+
+	// pulling the mouse back climbs, and keeps climbing for a while after the hand stops
+	s.AddMouse(0.0, 120.0);
+	s.Update(4.0, Holding({}), 0.006);
+	CHECK(s.Y() > 0.65 && s.Y() < 0.8);
+	for(int i = 0; i < 125; i++)
+		s.Update(4.0, Holding({}), 0.006);
+	CHECK(s.Y() > 0.35);
+	for(int i = 0; i < 1000; i++)
+		s.Update(4.0, Holding({}), 0.006);
+	CHECK(s.Y() == 0.0);
+	s.AddMouse(-9000.0, 0.0);
+	s.Update(4.0, Holding({}), 0.006);
+	s.Output(&out, 0.12);
+	CHECK(out.left_x == -32767);
+}
+
+// Plays R2 trigger types over time, as { from this ms, type }, and says which keys were on at the end
+static KeySet Guess(VehicleGuess *g, KeySet now, double *clock, std::initializer_list<std::pair<double, int>> steps)
+{
+	for(const auto &[ms, type] : steps)
+		for(const double until = *clock + ms; *clock < until; *clock += 4.0)
+			now = g->Update(*clock, type, now);
+	return now;
+}
+
+static void TestVehicleGuess()
+{
+	VehicleGuess g;
+	double clock = 0.0;
+	KeySet now = KeySet::Walking;
+	// Taken from a real GTA 6 session: a gun drawn and put away, then into a car
+	now = Guess(&g, now, &clock, { { 9000, 0x05 }, { 20000, 0x25 }, { 4000, 0x05 }, { 124, 0x21 }, { 1400, 0x05 }, { 840, 0x21 }, { 5600, 0x05 } });
+	CHECK(now == KeySet::Walking);
+	now = Guess(&g, now, &clock, { { 1100, 0x21 } });
+	CHECK(now == KeySet::Driving);
+	// changing gear
+	now = Guess(&g, now, &clock, { { 8000, 0x21 }, { 42, 0x05 }, { 80, 0x21 }, { 160, 0x05 }, { 1700, 0x21 }, { 620, 0x05 }, { 14000, 0x21 } });
+	CHECK(now == KeySet::Driving);
+	// getting out with Triangle while the pedal is still there for a moment
+	g.PlayerChose();
+	now = Guess(&g, KeySet::Walking, &clock, { { 1200, 0x21 }, { 620, 0x05 }, { 3000, 0x21 }, { 1600, 0x05 } });
+	CHECK(now == KeySet::Walking);
+	// the next car, then thrown out with a gun in hand
+	now = Guess(&g, now, &clock, { { 1100, 0x21 } });
+	CHECK(now == KeySet::Driving);
+	// letting go of the mouse and taking it back starts the clock again
+	g.ClockRestarted();
+	clock = 0.0;
+	now = Guess(&g, now, &clock, { { 500, 0x21 } });
+	CHECK(now == KeySet::Driving);
+	now = Guess(&g, now, &clock, { { 500, 0x25 } });
+	CHECK(now == KeySet::Walking);
+	// driving and flying keys the player turned on stay on: planes, boats and bicycles have no pedal
+	g.PlayerChose();
+	CHECK(Guess(&g, KeySet::Driving, &clock, { { 60000, 0x05 } }) == KeySet::Driving);
+	CHECK(Guess(&g, KeySet::Flying, &clock, { { 60000, 0x05 }, { 3000, 0x21 } }) == KeySet::Flying);
+}
+
+static void TestOldFlyingKeysAreReplaced()
+{
+	std::string text = DefaultProfileText(Layout::Gta);
+	const auto put = [&text](const std::string &from, const std::string &to) {
+		const size_t at = text.rfind(from);
+		CHECK(at != std::string::npos);
+		text.replace(at, from.size(), to);
+	};
+	put("ls_up = Ctrl, Up, 8", "ls_up = Up, 8");
+	put("ls_down = Space, Down, 5", "ls_down = Down, 5");
+	put("r1 = MouseLeft\n", "r1 = MouseLeft, Space\n");
+	put("look_speed = 1\n", "look_speed = 1.6\n");
+	CHECK(NeedsUpgrade(text));
+	const std::string after = UpgradeProfile(text, Layout::Gta);
+	CHECK(!NeedsUpgrade(after));
+	const Profile p = ParseProfile(after, Layout::Gta);
+	CHECK(p.warnings.empty());
+	CHECK(Has(p, KeySet::Flying, Action::LsDown, "Space") && Has(p, KeySet::Flying, Action::LsDown, "Down"));
+	CHECK(Has(p, KeySet::Flying, Action::LsUp, "Ctrl") && !Has(p, KeySet::Flying, Action::R1, "Space"));
+	CHECK(std::fabs(p.aim.look_speed - 1.6) < 1e-9 && p.auto_keys && p.fly_with_mouse);
+	// keys the player chose for flying are left alone
+	put("ls_down = Down, 5", "ls_down = Down, Shift");
+	CHECK(!NeedsUpgrade(text));
+}
+
 static void TestOlderFileGetsNewKeys()
 {
 	// X is taken and Cross was cleared on purpose, so neither may come back
@@ -383,6 +493,9 @@ int main()
 	TestOlderFileGetsNewKeys();
 	TestFocusPressesBothSticks();
 	TestStickPair();
+	TestFlightStick();
+	TestVehicleGuess();
+	TestOldFlyingKeysAreReplaced();
 	if(failures)
 	{
 		std::fprintf(stderr, "%d check(s) failed\n", failures);

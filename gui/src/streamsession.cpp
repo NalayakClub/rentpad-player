@@ -1089,6 +1089,7 @@ void StreamSession::SetKbmActive(bool active)
 
 	kbm_held_inputs.clear();
 	kbm_aim.Reset();
+	kbm_flight.Reset();
 	kbm_aim_x = kbm_aim_y = 0;
 	kbm_tick_ms = kbm_sticks_shown_ms = 0;
 	KbmSetTwoSticks(false);
@@ -1107,6 +1108,8 @@ void StreamSession::SetKbmActive(bool active)
 	if(active)
 	{
 		kbm_clock.start();
+		kbm_guess.ClockRestarted();
+		kbm_entered_ms = -1;
 		kbm_timer->start();
 	}
 	else
@@ -1129,6 +1132,10 @@ void StreamSession::SetKeySet(int set)
 		return;
 	kbm_set = static_cast<kbm::KeySet>(set);
 	kbm_two_sticks = false;
+	kbm_guess.PlayerChose();
+	kbm_flight.Reset();
+	kbm_aim.Reset();
+	kbm_aim_x = kbm_aim_y = 0;
 	CHIAKI_LOGI(GetChiakiLog(), "KBM keys: %s", kbm::KeySetSection(kbm_set));
 	emit KeySetChanged();
 }
@@ -1172,6 +1179,8 @@ void StreamSession::KbmPress(int code)
 					kbm_exit_input = code;
 					SetKeySet(static_cast<int>(kbm::KeySet::Walking));
 				}
+				else if(kbm_set == kbm::KeySet::Walking)
+					kbm_entered_ms = static_cast<double>(kbm_clock.nsecsElapsed()) / 1e6;
 				break;
 			default:
 				break;
@@ -1212,6 +1221,8 @@ void StreamSession::KbmApplyState()
 	kbm_state.r2_state = kbm_pad.r2;
 	if(kbm_two_sticks)
 		kbm_sticks.Output(&kbm_pad);
+	else if(KbmFlying())
+		kbm_flight.Output(&kbm_pad, kbm_aim.Config().deadzone);
 	kbm_state.left_x = kbm_pad.left_x;
 	kbm_state.left_y = kbm_pad.left_y;
 	// right stick keys win over the mouse while they are held
@@ -1226,6 +1237,43 @@ void StreamSession::KbmTick()
 	const double now = static_cast<double>(kbm_clock.nsecsElapsed()) / 1e6;
 	const double passed = now - kbm_tick_ms;
 	kbm_tick_ms = now;
+	if(kbm_profile.auto_keys && !kbm_two_sticks)
+	{
+		const int types = trigger_types;
+		const kbm::KeySet guess = kbm_guess.Update(now, types < 0 ? 0 : types & 0xff, kbm_set);
+		if(guess != kbm_set)
+		{
+			const kbm::VehicleGuess after = kbm_guess;
+			SetKeySet(static_cast<int>(guess));
+			kbm_guess = after; // it wasn't the player this time
+			KbmRecompute(); // keys still held now do what they do in the new set
+		}
+		if(kbm_set != kbm::KeySet::Walking)
+			kbm_entered_ms = -1;
+		else if(kbm_entered_ms >= 0 && now - kbm_entered_ms > 4000)
+		{
+			kbm_entered_ms = -1;
+			emit MaybeFlying();
+		}
+	}
+	if(KbmFlying())
+	{
+		const bool moved = kbm_flight.Update(passed, kbm_held, kbm_aim.Config().PairGain());
+		if(moved)
+		{
+			kbm_sticks_dirty = true;
+			KbmApplyState();
+			SendFeedbackState();
+		}
+		if(kbm_sticks_dirty && now - kbm_sticks_shown_ms >= 33)
+		{
+			kbm_sticks_dirty = false;
+			kbm_sticks_shown_ms = now;
+			emit SticksChanged();
+		}
+		if(kbm_profile.fly_with_mouse)
+			return;
+	}
 	if(kbm_two_sticks)
 	{
 		if(kbm_sticks.Update(passed, kbm_held, kbm_aim.Config().PairGain()))
@@ -1258,6 +1306,8 @@ void StreamSession::HandleKbmMouseDelta(double dx, double dy)
 		return;
 	if(kbm_two_sticks)
 		kbm_sticks.AddMouse(dx, dy);
+	else if(KbmFlying() && kbm_profile.fly_with_mouse)
+		kbm_flight.AddMouse(dx, dy);
 	else
 		kbm_aim.AddDelta(dx, dy);
 }
@@ -2901,11 +2951,14 @@ void StreamSession::Event(ChiakiEvent *event)
 			break;
 		}
 		case CHIAKI_EVENT_TRIGGER_EFFECTS: {
-			// Games change these between walking and driving, which may one day pick the keys by itself
+			// GTA 6 changes these between walking and driving: see kbm::VehicleGuess
 			if(const int types = event->trigger_effects.type_left << 8 | event->trigger_effects.type_right; types != trigger_types)
 			{
 				trigger_types = types;
-				CHIAKI_LOGI(GetChiakiLog(), "Trigger effects now 0x%04x", static_cast<unsigned>(types));
+				const QByteArray left(reinterpret_cast<const char *>(event->trigger_effects.left), 10);
+				const QByteArray right(reinterpret_cast<const char *>(event->trigger_effects.right), 10);
+				CHIAKI_LOGI(GetChiakiLog(), "Trigger effects now 0x%04x %s %s", static_cast<unsigned>(types),
+						left.toHex().constData(), right.toHex().constData());
 			}
 			if(ps5_trigger_intensity < 0)
 				return;

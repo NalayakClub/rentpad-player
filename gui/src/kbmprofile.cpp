@@ -305,6 +305,8 @@ Profile ParseProfile(const std::string &text)
 	read_bool("mouse", "invert_y", &aim.invert_y);
 	read_bool("general", "click_to_capture", &profile.click_to_capture);
 	read_bool("general", "triangle_leaves_vehicle", &profile.triangle_leaves_vehicle);
+	read_bool("general", "auto_keys", &profile.auto_keys);
+	read_bool("general", "fly_with_mouse", &profile.fly_with_mouse);
 
 	for(size_t i = 0; i < KeySetCount; i++)
 	{
@@ -329,6 +331,8 @@ Profile ParseProfile(const std::string &text, Layout layout)
 	Profile profile = ParseProfile(text);
 	const IniDocument doc = IniDocument::Parse(text);
 	const Profile defaults = ParseProfile(DefaultProfileText(layout));
+	if(!doc.Get("general", "auto_keys"))
+		profile.auto_keys = defaults.auto_keys;
 	for(size_t i = 0; i < KeySetCount; i++)
 	{
 		const char *section = KeySetSection(static_cast<KeySet>(i));
@@ -421,6 +425,82 @@ void StickPair::Output(PadOutput *out) const
 	out->right_y = ToAxis(right_y);
 }
 
+bool FlightStick::Update(double dt_ms, const std::array<bool, ActionCount> &held, double mouse_gain)
+{
+	static constexpr double to_edge_ms = 400.0, to_middle_ms = 150.0, mouse_return_ms = 900.0;
+	const double dt = std::clamp(dt_ms, 0.0, 50.0);
+	const auto lean = [&](double *at, Action plus, Action minus) {
+		const double to = (held[static_cast<size_t>(plus)] ? 1.0 : 0.0) - (held[static_cast<size_t>(minus)] ? 1.0 : 0.0);
+		// Letting go, or changing direction, is quicker than leaning over
+		const double step = dt / (to == 0.0 || to * *at < 0.0 ? to_middle_ms : to_edge_ms);
+		*at = *at < to ? std::min(to, *at + step) : std::max(to, *at - step);
+	};
+	lean(&keys_x, Action::LsRight, Action::LsLeft);
+	lean(&keys_y, Action::LsDown, Action::LsUp);
+
+	const double back = std::exp(-dt / mouse_return_ms);
+	pushed_x = pushed_x * back + mouse_x * mouse_gain;
+	pushed_y = pushed_y * back + mouse_y * mouse_gain;
+	mouse_x = mouse_y = 0.0;
+	if(const double length = std::hypot(pushed_x, pushed_y); length > 1.0)
+	{
+		pushed_x /= length;
+		pushed_y /= length;
+	}
+
+	double new_x = keys_x + pushed_x, new_y = keys_y + pushed_y;
+	const double length = std::hypot(new_x, new_y);
+	if(length > 1.0)
+	{
+		new_x /= length;
+		new_y /= length;
+	}
+	else if(length < 0.02)
+		new_x = new_y = 0.0;
+	const bool moved = std::fabs(new_x - x) + std::fabs(new_y - y) > 1e-4;
+	x = new_x;
+	y = new_y;
+	return moved;
+}
+
+void FlightStick::Output(PadOutput *out, double deadzone) const
+{
+	const double length = std::hypot(x, y);
+	const double scale = length > 0.0 ? (deadzone + (1.0 - deadzone) * length) / length : 0.0;
+	out->left_x = ToAxis(x * scale);
+	out->left_y = ToAxis(y * scale);
+}
+
+KeySet VehicleGuess::Update(double now_ms, int right_trigger, KeySet current)
+{
+	if(right_trigger == gas_pedal)
+	{
+		away_since = -1.0;
+		if(pedal_since < 0.0)
+			pedal_since = now_ms;
+		// Getting ready to throw a punch looks the same for a moment
+		if(current == KeySet::Walking && !chosen && now_ms - pedal_since >= 1000.0)
+		{
+			mine = true;
+			return KeySet::Driving;
+		}
+		return current;
+	}
+	pedal_since = -1.0;
+	if(away_since < 0.0)
+		away_since = now_ms;
+	const double away = now_ms - away_since;
+	// Changing gear lets go of the pedal for up to 0.7 s
+	if(away >= 1500.0)
+		chosen = false;
+	if(current == KeySet::Driving && mine && away >= (right_trigger == gun ? 400.0 : 1500.0))
+	{
+		mine = false;
+		return KeySet::Walking;
+	}
+	return current;
+}
+
 PadOutput ComputePad(const std::array<bool, ActionCount> &held, double walk_scale)
 {
 	auto h = [&](Action a) { return held[static_cast<size_t>(a)]; };
@@ -473,18 +553,34 @@ PadOutput ComputePad(const std::array<bool, ActionCount> &held, double walk_scal
 	return out;
 }
 
+// The first flying keys had nose up on the arrows only, where nobody found it
+static bool HasOldFlyingKeys(const IniDocument &doc)
+{
+	return doc.Get("flying", "ls_down") == "Down, 5" && doc.Get("flying", "ls_up") == "Up, 8"
+			&& doc.Get("flying", "r1") == "MouseLeft, Space";
+}
+
 bool NeedsUpgrade(const std::string &text)
 {
-	return IniDocument::Parse(text).Get("mouse", "sensitivity").has_value();
+	const IniDocument doc = IniDocument::Parse(text);
+	return doc.Get("mouse", "sensitivity").has_value() || HasOldFlyingKeys(doc);
 }
 
 std::string UpgradeProfile(const std::string &text, Layout layout)
 {
 	const IniDocument old = IniDocument::Parse(text);
 	IniDocument doc = IniDocument::Parse(DefaultProfileText(layout));
-	for(const char *key : { "invert_y", "y_scale", "walk_scale" })
-		if(const auto value = old.Get("mouse", key))
-			doc.Set("mouse", key, *value);
+	if(old.Get("mouse", "sensitivity"))
+	{
+		for(const char *key : { "invert_y", "y_scale", "walk_scale" })
+			if(const auto value = old.Get("mouse", key))
+				doc.Set("mouse", key, *value);
+	}
+	else
+	{
+		for(const auto &[key, value] : old.Entries("mouse"))
+			doc.Set("mouse", key, value);
+	}
 	for(const auto &[key, value] : old.Entries("general"))
 		doc.Set("general", key, value);
 	const Profile profile = ParseProfile(text, layout);
@@ -502,6 +598,14 @@ std::string UpgradeProfile(const std::string &text, Layout layout)
 			if(!inputs.empty() || doc.Get(section, info.name))
 				doc.Set(section, info.name, inputs);
 		}
+	}
+	if(HasOldFlyingKeys(doc))
+	{
+		const auto &keys = profile.Keys(KeySet::Flying);
+		const bool ctrl_free = std::none_of(keys.begin(), keys.end(), [](const Binding &b) { return b.input == "Ctrl"; });
+		doc.Set("flying", "ls_down", "Space, Down, 5");
+		doc.Set("flying", "ls_up", ctrl_free ? "Ctrl, Up, 8" : "Up, 8");
+		doc.Set("flying", "r1", "MouseLeft");
 	}
 	return doc.ToString();
 }
@@ -631,6 +735,10 @@ rs_right = L
 click_to_capture = true
 ; In a vehicle, the Triangle key also changes back to the walking keys.
 triangle_leaves_vehicle = true
+; Changes to the driving keys by itself in a car.
+auto_keys = true
+; With the flying keys, the mouse is the plane's stick: pull it back to climb.
+fly_with_mouse = true
 
 [mouse]
 ; How fast the camera turns. The main setting: 2 is twice as fast.
@@ -740,8 +848,8 @@ r2 = W
 l2 = S
 square = A
 circle = D
-ls_up = Up, 8
-ls_down = Down, 5
+ls_up = Ctrl, Up, 8
+ls_down = Space, Down, 5
 ls_left = Left, 4
 ls_right = Right, 6
 walk = V
@@ -750,7 +858,7 @@ cross = Enter
 triangle = F
 l3 = G
 
-r1 = MouseLeft, Space
+r1 = MouseLeft
 l1 = Tab, MouseRight
 r3 = C, MouseMiddle
 
