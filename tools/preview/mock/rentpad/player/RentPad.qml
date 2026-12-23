@@ -27,7 +27,7 @@ QtObject {
     property bool autoKeys: true
     property bool flyWithMouse: true
     property bool waitingForSignIn: false
-    readonly property string version: "0.1.0"
+    readonly property string version: "1.0.2"
     property QtObject check: QtObject {
         property bool running: false
         property bool finished: false
