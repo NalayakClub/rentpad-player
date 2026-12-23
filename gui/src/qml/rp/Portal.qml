@@ -123,7 +123,7 @@ FocusScope {
         }
     }
 
-    // The button itself: the logo's rounded square, leaning towards the pointer
+    // The button itself: a rounded square, leaning towards the pointer
     Item {
         id: tile
         opacity: portal.ready || portal.busy ? 1 : 0.5

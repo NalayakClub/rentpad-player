@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 
-// The rounded play triangle from the RentPad logo.
+// The rounded play triangle: the Play button and the floating shapes behind the screens.
 Item {
     id: mark
     property color tint: "white"
