@@ -31,7 +31,7 @@ FocusScope {
                     NumberAnimation on t { running: Theme.motion; from: 0; to: 1; duration: 1100; easing.type: Easing.OutBack }
                 }
             }
-            Image { id: logo; anchors.centerIn: parent; width: 104; height: 104; sourceSize: Qt.size(208, 208); source: "qrc:/rentpad/logo.svg"
+            Image { id: logo; anchors.centerIn: parent; width: 121; height: 110; sourceSize: Qt.size(242, 220); source: "qrc:/rentpad/mark.svg"
                 NumberAnimation on scale { running: Theme.motion; from: 0.5; to: 1; duration: 700; easing.type: Easing.OutBack } }
         }
         Rise { order: 1; width: parent.width; height: a.height
