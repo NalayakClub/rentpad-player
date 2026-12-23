@@ -9,7 +9,7 @@ Rectangle {
     color: Theme.bg
     clip: true
 
-    Behavior on energy { NumberAnimation { duration: 900; easing.type: Easing.InOutQuad } }
+    Behavior on energy { enabled: Theme.motion; NumberAnimation { duration: 900; easing.type: Easing.InOutQuad } }
 
     component Glow: Image {
         id: glow

@@ -51,6 +51,11 @@ FocusScope {
                         : page.verdict === "warn" ? "Follow the tip on the right for the best game."
                         : "The screen on the right says what to do. You can still try to play."
                 }
+                Txt {
+                    width: parent.width; font.pixelSize: 16; lineHeight: 1.2; color: Theme.faint
+                    visible: !page.busy && RentPad.lightPc && RentPad.reduceMotion
+                    text: "Animations are off to keep the app quick on this PC. You can turn them on in Settings."
+                }
                 Item { width: 1; height: 6 }
                 Row {
                     spacing: 10

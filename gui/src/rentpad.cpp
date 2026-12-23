@@ -96,6 +96,14 @@ bool SendToRunning(const QString &link)
 	return true;
 }
 
+bool IsGraphicsCard(const QString &name)
+{
+	static const QRegularExpression card(QStringLiteral("nvidia|geforce|quadro|\\barc\\b.*\\b[ab]\\d{3}"), QRegularExpression::CaseInsensitiveOption);
+	// "Radeon RX 6600" is a card; "Radeon Graphics" and "Radeon RX Vega 11 Graphics" are built in
+	static const QRegularExpression radeon(QStringLiteral("radeon.*\\b(rx|pro|r[579])\\b"), QRegularExpression::CaseInsensitiveOption);
+	return name.contains(card) || (name.contains(radeon) && !name.contains(QLatin1String("graphics"), Qt::CaseInsensitive));
+}
+
 } // namespace rentpad
 
 RentPad::RentPad(QObject *parent)
@@ -105,6 +113,13 @@ RentPad::RentPad(QObject *parent)
 	connect(&second_timer, &QTimer::timeout, this, &RentPad::OnSecond);
 	clipboard_timer.setInterval(500);
 	connect(&clipboard_timer, &QTimer::timeout, this, &RentPad::CheckClipboard);
+	slow_video = PcCheck::SlowVideo();
+	connect(&pc_check, &PcCheck::changed, this, [this]() {
+		if(slow_video == PcCheck::SlowVideo())
+			return;
+		slow_video = !slow_video;
+		emit reduceMotionChanged();
+	});
 }
 
 RentPad *RentPad::Instance()
@@ -655,7 +670,20 @@ void RentPad::SetFlyWithMouse(bool value)
 
 bool RentPad::ReduceMotion() const
 {
-	return QSettings().value(QStringLiteral("rentpad/reduce_motion"), false).toBool();
+	return QSettings().value(QStringLiteral("rentpad/reduce_motion"), LightPc()).toBool();
+}
+
+bool RentPad::LightPc() const
+{
+	return !graphics_card || slow_video;
+}
+
+void RentPad::SetGraphicsCard(bool value)
+{
+	if(graphics_card == value)
+		return;
+	graphics_card = value;
+	emit reduceMotionChanged();
 }
 
 void RentPad::SetReduceMotion(bool value)

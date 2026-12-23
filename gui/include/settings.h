@@ -202,6 +202,7 @@ class Settings : public QObject
 		QSettings default_settings;
 		QSettings placebo_settings;
 		QString time_format;
+		bool light_picture = false;
 		QMap<HostMAC, HiddenHost> hidden_hosts;
 
 		QMap<HostMAC, RegisteredHost> registered_hosts;
@@ -374,6 +375,8 @@ class Settings : public QObject
 		void SetCustomResolutionHeight(uint length);
 
 		PlaceboPreset GetPlaceboPreset() const;
+		// On a PC without a graphics card the picture is scaled the cheaper way, unless a preset was chosen
+		void SetLightPicture(bool value) { light_picture = value; }
 		void SetPlaceboPreset(PlaceboPreset preset);
 
 		RenderBackend GetRenderBackend() const;

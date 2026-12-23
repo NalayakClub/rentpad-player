@@ -76,6 +76,8 @@ public:
 	Q_INVOKABLE void skip();
 	// Something went wrong that this check should have caught, so ask for it again
 	static void Forget();
+	// The last check found this PC slower at video than a smooth game needs
+	static bool SlowVideo();
 
 signals:
 	void changed();

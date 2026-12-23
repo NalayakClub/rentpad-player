@@ -474,6 +474,7 @@ private:
     qint64 swapchain_start_failure_first_us = 0;
     QAtomicInteger<int> buffered_timer_fired = 0;
     qint64 last_update_us = 0;
+    qint64 last_input_us = 0;
     qint64 next_buffered_update_us = 0;
     qint64 last_buffered_interval_us = 0;
     QString pending_renderer_fallback_reason;

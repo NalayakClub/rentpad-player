@@ -13,6 +13,7 @@ QtObject {
     property int secondsLeft: 0
     property double progress: 0
     property bool reduceMotion: false
+    property bool lightPc: false
     property double lookSpeed: 1
     property double aimSpeed: 0.7
     function refreshKeys() { calls.push("refresh"); }

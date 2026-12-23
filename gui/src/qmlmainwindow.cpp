@@ -2111,6 +2111,11 @@ static void detectOpenGLGpuVendor(QmlMainWindow *window)
     if (!vendor_raw)
         return;
 
+    const GLubyte *name_raw = ctx->extraFunctions()->glGetString(GL_RENDERER);
+    const QString name = QString::fromUtf8(reinterpret_cast<const char *>(name_raw));
+    RentPad::Instance()->SetGraphicsCard(rentpad::IsGraphicsCard(name));
+    qCInfo(chiakiGui) << "Graphics:" << name << "separate card:" << rentpad::IsGraphicsCard(name);
+
     QByteArray vendor = QByteArray(reinterpret_cast<const char *>(vendor_raw)).toLower();
     if (vendor.contains("amd") || vendor.contains("ati"))
     {
@@ -5154,6 +5159,9 @@ void QmlMainWindow::init(Settings *settings, bool exit_app_on_stream_exit)
         vk_funcs.vkGetPhysicalDeviceProperties2(placebo_vulkan->phys_device, &device_props);
         vk_device_props = device_props.properties;
         vk_device_driver_props = driver_props;
+        const bool graphics_card = vk_device_props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+        RentPad::Instance()->SetGraphicsCard(graphics_card);
+        qCInfo(chiakiGui) << "Graphics:" << vk_device_props.deviceName << "separate card:" << graphics_card;
         if(vk_device_props.vendorID == 0x1002)
         {
             amd_card = true;
@@ -5435,6 +5443,7 @@ renderer_backend_ready:
     this->fsrcnnx_hook_16 = load_mpv_hook(placeboGpu(), QStringLiteral(":/shaders/FSRCNNX_x2_16-0-4-1.glsl"));
 
 
+    settings->SetLightPicture(RentPad::Instance()->LightPc());
     switch (settings->GetPlaceboPreset()) {
     case PlaceboPreset::Fast:
         setVideoPreset(VideoPreset::Fast);
@@ -5554,8 +5563,12 @@ void QmlMainWindow::scheduleUpdate(bool force, UpdateRequestReason reason)
     if (menu_frame_timer && (stream_session_active.loadAcquire() == 0 || !has_video) &&
         (reason == UpdateRequestReason::SceneChanged || reason == UpdateRequestReason::RenderRequested)) {
         if (!menu_frame_timer->isActive()) {
-            const qint64 interval_us = (windowStates() & Qt::WindowMinimized) ? 100000 : 16667;
-            const qint64 since_us = static_cast<qint64>(chiaki_time_now_monotonic_us()) - last_update_us;
+            // Every frame here repaints the whole window, which costs a slow PC most of a processor
+            // core at 60 a second. Half that is plenty for the drifting lights; it goes back to 60
+            // as soon as someone uses the mouse or keys.
+            const qint64 now_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+            const qint64 interval_us = (windowStates() & Qt::WindowMinimized) ? 100000 : now_us - last_input_us < 1000000 ? 16667 : 33333;
+            const qint64 since_us = now_us - last_update_us;
             menu_frame_timer->start(static_cast<int>(qBound(qint64(0), (interval_us - since_us) / 1000, qint64(100))));
         }
         return;
@@ -7821,6 +7834,8 @@ bool QmlMainWindow::nvidiaCard() const
 
 bool QmlMainWindow::event(QEvent *event)
 {
+    if (event->isInputEvent())
+        last_input_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
     switch (event->type()) {
     case QEvent::MouseMove:
     case QEvent::MouseButtonPress:

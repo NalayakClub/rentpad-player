@@ -135,6 +135,11 @@ void PcCheck::Forget()
 	QSettings().remove(QStringLiteral("rentpad/check"));
 }
 
+bool PcCheck::SlowVideo()
+{
+	return QSettings().value(QStringLiteral("rentpad/check/slow"), false).toBool();
+}
+
 void PcCheck::skip()
 {
 	cancel();
@@ -328,6 +333,7 @@ void PcCheck::GraphicsDone()
 		else
 			video = Card("bad", speed, tr("This PC is too slow for a smooth game. Close other programs and check again."));
 	}
+	QSettings().setValue(QStringLiteral("rentpad/check/slow"), best_fps < smooth_fps);
 	emit changed();
 	StartNetwork();
 }

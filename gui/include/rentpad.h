@@ -40,6 +40,9 @@ bool ParseLink(const QString &link, Booking *out);
 // Hands the link to a RentPad Player that is already open. Returns true if one took it.
 bool SendToRunning(const QString &link);
 
+// From the name alone: a separate graphics card, or the graphics built into the processor?
+bool IsGraphicsCard(const QString &name);
+
 } // namespace rentpad
 
 class RentPad : public QObject
@@ -65,6 +68,8 @@ class RentPad : public QObject
 	Q_PROPERTY(bool autoKeys READ AutoKeys WRITE SetAutoKeys NOTIFY keysChanged)
 	Q_PROPERTY(bool flyWithMouse READ FlyWithMouse WRITE SetFlyWithMouse NOTIFY keysChanged)
 	Q_PROPERTY(bool reduceMotion READ ReduceMotion WRITE SetReduceMotion NOTIFY reduceMotionChanged)
+	// No separate graphics card, or the PC check found it slow: animations start switched off
+	Q_PROPERTY(bool lightPc READ LightPc NOTIFY reduceMotionChanged)
 	Q_PROPERTY(QString version READ Version CONSTANT)
 	Q_PROPERTY(PcCheck *check READ Check CONSTANT)
 	Q_PROPERTY(PromptHints *hints READ Hints CONSTANT)
@@ -105,6 +110,8 @@ public:
 	void SetFlyWithMouse(bool value);
 	bool ReduceMotion() const;
 	void SetReduceMotion(bool value);
+	bool LightPc() const;
+	void SetGraphicsCard(bool value);
 	QString Version() const;
 	PcCheck *Check() { return &pc_check; }
 	PromptHints *Hints() { return &prompt_hints; }
@@ -156,6 +163,8 @@ private:
 	rentpad::Booking booking;
 	qint64 clock_skew_ms = 0;
 	int last_seconds_left = -1;
+	bool graphics_card = true;
+	bool slow_video = false;
 	PcCheck pc_check;
 	PromptHints prompt_hints;
 	QTimer second_timer;

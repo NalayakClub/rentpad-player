@@ -13,7 +13,7 @@ Item {
     property bool animate: Theme.motion && visible
     implicitHeight: 210
 
-    Behavior on reach { NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
+    Behavior on reach { enabled: Theme.motion; NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
     readonly property real startX: 96
     readonly property real span: width - 192
     readonly property real midY: 74

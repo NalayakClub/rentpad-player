@@ -690,7 +690,7 @@ static const PlaceboPreset placebo_preset_default = PlaceboPreset::HighQuality;
 
 PlaceboPreset Settings::GetPlaceboPreset() const
 {
-	auto v = settings.value("settings/placebo_preset", placebo_preset_values[placebo_preset_default]).toString();
+	auto v = settings.value("settings/placebo_preset", placebo_preset_values[light_picture ? PlaceboPreset::Default : placebo_preset_default]).toString();
 	return placebo_preset_values.key(v, placebo_preset_default);
 }
 

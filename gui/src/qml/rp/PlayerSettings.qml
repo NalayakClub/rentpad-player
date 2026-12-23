@@ -22,7 +22,7 @@ Page {
     Setting { name: "Start in full screen"; about: "F11 switches any time"; Switch { label: "Start in full screen"; checked: Chiaki.settings.windowType === 3; onToggled: (v) => Chiaki.settings.windowType = v ? 3 : 2 } }
     Setting { name: "Volume"; Slide { width: 260; label: "Volume"; from: 0; to: 128; step: 8; value: Chiaki.settings.audioVolume; onMoved: (v) => Chiaki.settings.audioVolume = Math.round(v) } }
     Setting { name: "Start with my mic on"; about: "Others in the game can hear you"; Switch { label: "Start with my mic on"; checked: Chiaki.settings.startMicUnmuted; onToggled: (v) => Chiaki.settings.startMicUnmuted = v } }
-    Setting { name: "Fewer animations"; about: "Keeps the screens still"; Switch { label: "Fewer animations"; checked: RentPad.reduceMotion; onToggled: (v) => RentPad.reduceMotion = v } }
+    Setting { name: "Fewer animations"; about: RentPad.lightPc ? "Keeps the app quick. Best left on for this PC." : "Keeps the screens still"; Switch { label: "Fewer animations"; checked: RentPad.reduceMotion; onToggled: (v) => RentPad.reduceMotion = v } }
     Setting {
         name: "PlayStation account"
         about: page.confirmOut ? "Sign out on this PC? You’ll need to sign in again to play." : page.signedIn ? "Signed in. It’s kept on this PC only and never sent to RentPad." : "Not signed in"
