@@ -1,10 +1,12 @@
 import QtQuick
-import "."
 
-Row {
+// The RentPad Player name with its mark, drawn to match the logo on rentpad.in.
+Image {
     property int size: 32
-    spacing: size * 0.34
-    Image { width: parent.size; height: parent.size; sourceSize: Qt.size(width * 2, height * 2); source: "qrc:/rentpad/logo.svg"; anchors.verticalCenter: parent.verticalCenter }
-    Txt { heading: true; text: "RentPad"; font.pixelSize: parent.size * 0.94; wrapMode: Text.NoWrap; anchors.verticalCenter: parent.verticalCenter }
-    Txt { heading: true; text: "Player"; font.pixelSize: parent.size * 0.94; color: Theme.pink; wrapMode: Text.NoWrap; anchors.verticalCenter: parent.verticalCenter; leftPadding: -parent.size * 0.16 }
+    height: size
+    width: implicitHeight > 0 ? size * implicitWidth / implicitHeight : 0
+    source: "qrc:/rentpad/lockup.svg"
+    sourceSize.height: size * 2
+    Accessible.role: Accessible.StaticText
+    Accessible.name: "RentPad Player"
 }

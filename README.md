@@ -1,5 +1,7 @@
 # RentPad Player
 
+![RentPad Player](docs/images/rentpad-player.svg)
+
 The Windows app for playing a PS5 booked on [rentpad.in](https://rentpad.in). It is a changed version of [chiaki-ng](https://github.com/chiaki-ng/chiaki-ng), under the same licence (AGPL-3.0 with the OpenSSL exception). It is not made, approved or certified by Sony, and it is not supported by the chiaki-ng project: please don’t send them questions about it.
 
 - RentPad’s screens: `gui/src/qml/rp/`. Booking link, clock and keys: `gui/src/rentpad.cpp`.
@@ -10,8 +12,6 @@ The original chiaki-ng readme follows.
 
 ---
 
-
-![chiaki-ng Logo](gui/res/chiaking-logo.svg)
 
 # [chiaki-ng](https://chiaki-ng.github.io/chiaki-ng/)
 
