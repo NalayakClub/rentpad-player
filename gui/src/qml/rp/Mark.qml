@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 
-// The rounded play triangle: the Play button and the floating shapes behind the screens.
+// The rounded play triangle, as on the Play button.
 Item {
     id: mark
     property color tint: "white"

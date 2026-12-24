@@ -14,6 +14,7 @@ QtObject {
     property double progress: 0
     property bool reduceMotion: false
     property bool lightPc: false
+    property bool resting: false
     property double lookSpeed: 1
     property double aimSpeed: 0.7
     function refreshKeys() { calls.push("refresh"); }
@@ -28,7 +29,7 @@ QtObject {
     property bool autoKeys: true
     property bool flyWithMouse: true
     property bool waitingForSignIn: false
-    readonly property string version: "0.2.0"
+    readonly property string version: "0.2.1"
     property QtObject check: QtObject {
         property bool running: false
         property bool finished: false

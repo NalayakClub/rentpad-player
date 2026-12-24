@@ -60,6 +60,7 @@ FocusScope {
                             color: home.phase === "live" ? Theme.green : home.phase === "before" ? Theme.amber : Theme.faint
                             SequentialAnimation on opacity {
                                 running: home.phase === "live" && Theme.motion
+                                paused: running && Theme.resting
                                 loops: Animation.Infinite
                                 NumberAnimation { to: 0.25; duration: 800 }
                                 NumberAnimation { to: 1; duration: 800 }

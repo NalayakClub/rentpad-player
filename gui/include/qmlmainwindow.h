@@ -451,8 +451,15 @@ private:
     QAtomicInteger<int> quick_need_render = 0;
     qint64 quick_begin_wait_last_us = 0;
     int quick_render_skip_next = 0;
+    // The part of the window that Qt Quick has drawn something in, in its own units. Only the render
+    // thread uses these. The second one is for what is drawn next.
+    QRectF quick_area;
+    QRectF quick_area_next;
+    int slow_menu_frames = 0;
+    void noteMenuFrame(qint64 took_us);
     QAtomicInteger<int> update_pending = 0;
     QTimer *menu_frame_timer = nullptr;
+    QTimer *rest_timer = nullptr;
     QTimer cursor_idle_timer;
     QAtomicInteger<int> schedule_frame_mixer_active = 0;
     double source_frame_interval_ms = 16.6667;

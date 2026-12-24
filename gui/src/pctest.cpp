@@ -83,6 +83,7 @@ struct Graphics
 	pl_vk_inst vk_inst = nullptr;
 	pl_vulkan vk = nullptr;
 	int decode_queue = -1;
+	const struct pl_render_params *enlarge = nullptr; // only when comparing speeds
 	pl_opengl gl = nullptr;
 	pl_gpu gpu = nullptr;
 	pl_renderer renderer = nullptr;
@@ -196,7 +197,9 @@ static bool Draw(Graphics *g, AVFrame *frame)
 		target.planes[0].component_mapping[i] = i;
 	target.repr = pl_color_repr_rgb;
 	target.color = pl_color_space_bt709; // same as the clip, so the numbers can be compared
-	const bool ok = image.num_planes > 0 && pl_render_image(g->renderer, &image, &target, &pl_render_default_params);
+	if(g->enlarge && frame->width == test_width)
+		image.crop = { 0, 0, 1280, 720 };
+	const bool ok = image.num_planes > 0 && pl_render_image(g->renderer, &image, &target, g->enlarge ? g->enlarge : &pl_render_default_params);
 	pl_unmap_avframe(g->gpu, &image);
 	return ok;
 }
@@ -362,14 +365,14 @@ static void PlayClip(Graphics *g, QString decoder, bool read)
 	if(drawn < static_cast<int>(pictures.size()))
 		Stop("pictures went missing");
 	QByteArray seen;
-	if(!ColorsAreRight(g, &seen))
+	if(!g->enlarge && !ColorsAreRight(g, &seen))
 		Stop("wrong colours " + seen.trimmed());
 	Say("video " + QByteArray::number(timed / seconds, 'f', 1));
 	if(read)
 		Say("read " + QByteArray::number(reads) + " pictures, slowest " + QByteArray::number(read_ms, 'f', 1) + " ms");
 }
 
-void RunPcTest(const QString &renderer, const QString &decoder, bool read)
+void RunPcTest(const QString &renderer, const QString &decoder, bool read, const QString &picture)
 {
 #ifdef Q_OS_WIN
 	// A crash here is an answer, not something to show the player or keep a memory dump of
@@ -377,6 +380,8 @@ void RunPcTest(const QString &renderer, const QString &decoder, bool read)
 #endif
 	Graphics g;
 	g.vulkan = renderer != QLatin1String("opengl");
+	if(!picture.isEmpty())
+		g.enlarge = picture == QLatin1String("fast") ? &pl_render_fast_params : picture == QLatin1String("high") ? &pl_render_high_quality_params : &pl_render_default_params;
 	struct pl_log_params log_params = {};
 	g.log = pl_log_create(PL_API_VER, &log_params);
 	if(g.vulkan)

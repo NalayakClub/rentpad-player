@@ -35,6 +35,12 @@
     <file alias="lockup.svg">rentpad/lockup.svg</file>
     <file alias="mark.svg">rentpad/mark.svg</file>
     <file alias="check-clip.bin">rentpad/check-clip.bin</file>
+    <file alias="mote-orange-solid.svg">rentpad/mote-orange-solid.svg</file>
+    <file alias="mote-orange-hollow.svg">rentpad/mote-orange-hollow.svg</file>
+    <file alias="mote-pink-solid.svg">rentpad/mote-pink-solid.svg</file>
+    <file alias="mote-pink-hollow.svg">rentpad/mote-pink-hollow.svg</file>
+    <file alias="mote-purple-solid.svg">rentpad/mote-purple-solid.svg</file>
+    <file alias="mote-purple-hollow.svg">rentpad/mote-purple-hollow.svg</file>
     <file alias="glow-pink.png">rentpad/glow-pink.png</file>
     <file alias="glow-purple.png">rentpad/glow-purple.png</file>
     <file alias="glow-orange.png">rentpad/glow-orange.png</file>

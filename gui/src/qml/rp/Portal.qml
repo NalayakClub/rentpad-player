@@ -25,6 +25,7 @@ FocusScope {
 
     readonly property real unit: Math.min(width, height) / 380
     property bool animate: Theme.motion && visible
+    readonly property bool still: Theme.resting && !busy
 
     Image {
         anchors.centerIn: parent
@@ -40,6 +41,7 @@ FocusScope {
         property real value: 0.4
         property SequentialAnimation beat: SequentialAnimation {
             running: portal.animate
+            paused: running && portal.still
             loops: Animation.Infinite
             NumberAnimation { target: breathe; property: "value"; to: 1; duration: portal.busy ? 520 : 1500; easing.type: Easing.InOutSine }
             NumberAnimation { target: breathe; property: "value"; to: 0; duration: portal.busy ? 520 : 1500; easing.type: Easing.InOutSine }
@@ -63,6 +65,7 @@ FocusScope {
             opacity: portal.ready || portal.busy ? (1 - t) * 0.55 : 0
             SequentialAnimation on t {
                 running: portal.animate
+                paused: running && portal.still
                 loops: Animation.Infinite
                 PauseAnimation { duration: ripple.index * 900 }
                 NumberAnimation { from: 0; to: 1; duration: 2700; easing.type: Easing.OutCubic }
@@ -96,8 +99,9 @@ FocusScope {
                     Behavior on sweepAngle { NumberAnimation { duration: 700; easing.type: Easing.InOutQuad } }
                 }
             }
-            RotationAnimator on rotation {
+            RotationAnimation on rotation {
                 running: portal.animate
+                paused: running && portal.still
                 loops: Animation.Infinite
                 from: orbit.index ? 360 : 0
                 to: orbit.index ? 0 : 360

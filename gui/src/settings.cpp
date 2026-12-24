@@ -686,11 +686,12 @@ static const QMap<PlaceboPreset, QString> placebo_preset_values = {
 	{ PlaceboPreset::Custom, "custom" }
 };
 
-static const PlaceboPreset placebo_preset_default = PlaceboPreset::HighQuality;
+// HighQuality looks almost the same on a stream and is far more work for a normal graphics card
+static const PlaceboPreset placebo_preset_default = PlaceboPreset::Default;
 
 PlaceboPreset Settings::GetPlaceboPreset() const
 {
-	auto v = settings.value("settings/placebo_preset", placebo_preset_values[light_picture ? PlaceboPreset::Default : placebo_preset_default]).toString();
+	auto v = settings.value("settings/placebo_preset", placebo_preset_values[light_picture ? PlaceboPreset::Fast : placebo_preset_default]).toString();
 	return placebo_preset_values.key(v, placebo_preset_default);
 }
 

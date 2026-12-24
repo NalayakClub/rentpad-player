@@ -123,6 +123,12 @@ shopt -u nullglob
 
 windeployqt6.exe --no-translations --qmldir="$qml_dir" "$output_dir/$(basename "$exe_path")"
 
+# windeployqt brings every Qt Quick Controls style. This app sets Material, which needs Basic.
+for style in FluentWinUI3 Fusion Imagine Universal Windows; do
+    rm -rf "$output_dir/qml/QtQuick/Controls/$style"
+    rm -f "$output_dir/Qt6QuickControls2$style.dll" "$output_dir/Qt6QuickControls2${style}StyleImpl.dll"
+done
+
 # Remove system-provided DLLs that Windows already supplies and
 # should not be bundled with the MSYS2 build (e.g. D3D compiler). Use
 # case-insensitive globbing to catch variants like `D3Dcompiler_47`.

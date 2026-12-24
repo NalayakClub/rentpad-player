@@ -57,6 +57,9 @@ extern "C" {
 #include <QWaitCondition>
 #include <QProcess>
 #include <QProcessEnvironment>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 #include <QtGlobal>
 #include <chrono>
 #include <condition_variable>
@@ -5259,6 +5262,10 @@ renderer_backend_ready:
         releaseKbmCaptureLocal();
         session = s;
         stream_session_active.storeRelease(s ? 1 : 0);
+#ifdef Q_OS_WIN
+        // While playing, the game comes before a browser or an update working behind it
+        SetPriorityClass(GetCurrentProcess(), s ? ABOVE_NORMAL_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS);
+#endif
         startup_video_visible_generation.fetchAndAddRelaxed(1);
         grab_input = 0;
         if (session)
@@ -5397,6 +5404,17 @@ renderer_backend_ready:
     connect(menu_frame_timer, &QTimer::timeout, this, [this]() {
         scheduleUpdate(true, UpdateRequestReason::Unknown);
     });
+
+    // Moving menus are only worth drawing while someone is looking at them
+    last_input_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+    rest_timer = new QTimer(this);
+    rest_timer->setInterval(2000);
+    connect(rest_timer, &QTimer::timeout, this, [this]() {
+        const qint64 idle_us = static_cast<qint64>(chiaki_time_now_monotonic_us()) - last_input_us;
+        if (idle_us > (isActive() ? 10000000 : 3000000))
+            RentPad::Instance()->SetResting(true);
+    });
+    rest_timer->start();
 
     cursor_idle_timer.setSingleShot(true);
     cursor_idle_timer.setInterval(5000);
@@ -6352,6 +6370,18 @@ void QmlMainWindow::updateSwapchain()
     }
 }
 
+// Where this item and the ones in it draw anything. The GUI thread has to be waiting.
+static void addDrawnArea(const QQuickItem *item, QRectF *area)
+{
+    if (!item->isVisible() || item->opacity() <= 0.0)
+        return;
+    if (item->flags().testFlag(QQuickItem::ItemHasContents))
+        *area |= item->mapRectToScene(item->boundingRect());
+    const QList<QQuickItem *> children = item->childItems();
+    for (const QQuickItem *child : children)
+        addDrawnArea(child, area);
+}
+
 void QmlMainWindow::sync()
 {
     Q_ASSERT(QThread::currentThread() == render_thread);
@@ -6373,7 +6403,17 @@ void QmlMainWindow::sync()
     if (!quick_frame)
         return;
     const qint64 sync_quick_render_begin_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
-    quick_need_render.storeRelaxed(quick_render->sync() ? 1 : 0);
+    const bool changed = quick_render->sync();
+    quick_need_render.storeRelaxed(changed ? 1 : 0);
+    // The menus fill the window anyway, so this only matters over the game
+    quick_area_next = QRectF(QPointF(), QSizeF(quick_window->size()));
+    if (stream_session_active.loadAcquire() != 0) {
+        QRectF drawn;
+        addDrawnArea(quick_window->contentItem(), &drawn);
+        quick_area_next &= drawn;
+    }
+    if (!changed)
+        quick_area = quick_area_next;
     const qint64 sync_quick_render_end_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
     if (sync_quick_render_end_us >= sync_quick_render_begin_us) {
         const qint64 sync_quick_render_us = sync_quick_render_end_us - sync_quick_render_begin_us;
@@ -6578,6 +6618,24 @@ void QmlMainWindow::handleVulkanRendererFallback(const QString &title, const QSt
     }, Qt::QueuedConnection);
 }
 
+// Some graphics cards are weaker than their name says. When the menus keep taking too long to draw,
+// the animations go off, unless the player has chosen that setting.
+void QmlMainWindow::noteMenuFrame(qint64 took_us)
+{
+    if (stream_session_active.loadAcquire() != 0 || slow_menu_frames < 0)
+        return;
+    double refresh_rate = screen() ? screen()->refreshRate() : 60.0;
+    if (refresh_rate <= 1.0)
+        refresh_rate = 60.0;
+    const qint64 slow_us = qMax<qint64>(25000, static_cast<qint64>(1500000.0 / refresh_rate));
+    slow_menu_frames = took_us > slow_us ? slow_menu_frames + 1 : qMax(0, slow_menu_frames - 1);
+    if (slow_menu_frames < 45)
+        return;
+    slow_menu_frames = -1; // said once
+    qCInfo(chiakiGui) << "The menus are slow on this PC, the last frame took" << took_us << "us";
+    QMetaObject::invokeMethod(RentPad::Instance(), &RentPad::SetSlowMenus, Qt::QueuedConnection);
+}
+
 void QmlMainWindow::render()
 {
     Q_ASSERT(QThread::currentThread() == render_thread);
@@ -6647,6 +6705,7 @@ void QmlMainWindow::render()
             flag.storeRelease(0);
             const qint64 render_idle_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
             self->last_render_idle_us.storeRelease(render_idle_us);
+            self->noteMenuFrame(render_idle_us - render_entry_us);
             bool render_pending_now = false;
             bool pending_frame_waiting_now = false;
             int pending_during_cycle_now = 0;
@@ -7073,6 +7132,7 @@ void QmlMainWindow::render()
                 const qint64 quick_render_call_begin_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
                 clearQuickOpenGLTarget(quick_fbo);
                 quick_render->render();
+                quick_area = quick_area_next;
                 const qint64 quick_render_call_after_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
                 if (quick_render_call_after_us >= quick_render_call_begin_us)
                     logQuickRenderStats(quick_render_call_after_us, quick_render_call_after_us - quick_render_call_begin_us);
@@ -7563,6 +7623,7 @@ void QmlMainWindow::render()
                 if (render_backend == RenderBackend::OpenGL)
                     clearQuickOpenGLTarget(quick_fbo);
                 quick_render->render();
+                quick_area = quick_area_next;
                 const qint64 quick_render_call_after_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
                 if (quick_render_call_after_us >= quick_render_call_begin_us)
                     logQuickRenderStats(quick_render_call_after_us, quick_render_call_after_us - quick_render_call_begin_us);
@@ -7575,6 +7636,29 @@ void QmlMainWindow::render()
             quick_render_skip_next = stream_session_active.loadAcquire() != 0 &&
                 render_pending_during_cycle.loadAcquire() > 1 &&
                 quick_begin_wait_last_us > 1500 ? 1 : 0;
+        }
+    }
+
+    // Blending a full-size layer over every picture of the game is a lot of work for a PC without a
+    // graphics card, and most of the time there is little or nothing in that layer
+    if (stream_active && has_video && quick_window->width() > 0 && quick_window->height() > 0) {
+        const double scale_x = static_cast<double>(swapchain_size.width()) / quick_window->width();
+        const double scale_y = static_cast<double>(swapchain_size.height()) / quick_window->height();
+        const QRect drawn = quick_area.isEmpty() ? QRect()
+            : QRectF(quick_area.x() * scale_x, quick_area.y() * scale_y, quick_area.width() * scale_x, quick_area.height() * scale_y)
+                .toAlignedRect().adjusted(-4, -4, 4, 4).intersected(QRect(QPoint(), swapchain_size));
+        if (drawn.isEmpty()) {
+            target_frame.overlays = nullptr;
+            target_frame.num_overlays = 0;
+        } else {
+            const float left = static_cast<float>(drawn.x()), top = static_cast<float>(drawn.y());
+            const float right = left + drawn.width(), bottom = top + drawn.height();
+            overlay_part.dst = {left, top, right, bottom};
+            overlay_part.src = overlay_part.dst;
+            if (render_backend == RenderBackend::OpenGL) {
+                overlay_part.src.y0 = static_cast<float>(swapchain_size.height()) - top;
+                overlay_part.src.y1 = static_cast<float>(swapchain_size.height()) - bottom;
+            }
         }
     }
 
@@ -7834,8 +7918,10 @@ bool QmlMainWindow::nvidiaCard() const
 
 bool QmlMainWindow::event(QEvent *event)
 {
-    if (event->isInputEvent())
+    if (event->isInputEvent() || event->type() == QEvent::WindowActivate) {
         last_input_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+        RentPad::Instance()->SetResting(false);
+    }
     switch (event->type()) {
     case QEvent::MouseMove:
     case QEvent::MouseButtonPress:

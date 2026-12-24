@@ -59,6 +59,8 @@ private:
 	std::atomic<bool> busy { false };
 	std::atomic<int> failures { 0 };
 	std::atomic<qint64> last_ms { 0 };
+	std::atomic<int> gap_ms { 0 }; // the time from one read to the next
+	std::atomic<int> least_gap_ms { 0 };
 	QElapsedTimer clock;
 	QThreadPool worker;
 	QVariantList shown;

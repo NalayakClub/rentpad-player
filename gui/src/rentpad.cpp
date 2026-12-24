@@ -113,6 +113,7 @@ RentPad::RentPad(QObject *parent)
 	connect(&second_timer, &QTimer::timeout, this, &RentPad::OnSecond);
 	clipboard_timer.setInterval(500);
 	connect(&clipboard_timer, &QTimer::timeout, this, &RentPad::CheckClipboard);
+	slow_menus = QSettings().value(QStringLiteral("rentpad/slow_menus"), false).toBool();
 	slow_video = PcCheck::SlowVideo();
 	connect(&pc_check, &PcCheck::changed, this, [this]() {
 		if(slow_video == PcCheck::SlowVideo())
@@ -675,7 +676,24 @@ bool RentPad::ReduceMotion() const
 
 bool RentPad::LightPc() const
 {
-	return !graphics_card || slow_video;
+	return !graphics_card || slow_video || slow_menus;
+}
+
+void RentPad::SetSlowMenus()
+{
+	if(slow_menus)
+		return;
+	slow_menus = true;
+	QSettings().setValue(QStringLiteral("rentpad/slow_menus"), true);
+	emit reduceMotionChanged();
+}
+
+void RentPad::SetResting(bool value)
+{
+	if(resting == value)
+		return;
+	resting = value;
+	emit restingChanged();
 }
 
 void RentPad::SetGraphicsCard(bool value)

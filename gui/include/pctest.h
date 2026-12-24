@@ -16,7 +16,8 @@
 
 #include <QString>
 
+// picture: fast, default or high enlarges a 720p part of the clip that way instead, to compare their speed
 // Never returns: closing the drivers down properly is not part of the test.
-[[noreturn]] void RunPcTest(const QString &renderer, const QString &decoder, bool read = false);
+[[noreturn]] void RunPcTest(const QString &renderer, const QString &decoder, bool read = false, const QString &picture = QString());
 
 #endif

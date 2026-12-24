@@ -68,8 +68,10 @@ class RentPad : public QObject
 	Q_PROPERTY(bool autoKeys READ AutoKeys WRITE SetAutoKeys NOTIFY keysChanged)
 	Q_PROPERTY(bool flyWithMouse READ FlyWithMouse WRITE SetFlyWithMouse NOTIFY keysChanged)
 	Q_PROPERTY(bool reduceMotion READ ReduceMotion WRITE SetReduceMotion NOTIFY reduceMotionChanged)
-	// No separate graphics card, or the PC check found it slow: animations start switched off
+	// No separate graphics card, or this PC turned out slow: animations start switched off
 	Q_PROPERTY(bool lightPc READ LightPc NOTIFY reduceMotionChanged)
+	// No mouse or keys for a while, or another window is in front
+	Q_PROPERTY(bool resting READ Resting NOTIFY restingChanged)
 	Q_PROPERTY(QString version READ Version CONSTANT)
 	Q_PROPERTY(PcCheck *check READ Check CONSTANT)
 	Q_PROPERTY(PromptHints *hints READ Hints CONSTANT)
@@ -112,6 +114,10 @@ public:
 	void SetReduceMotion(bool value);
 	bool LightPc() const;
 	void SetGraphicsCard(bool value);
+	// The menus couldn't be drawn in time on this PC. Remembered.
+	void SetSlowMenus();
+	bool Resting() const { return resting; }
+	void SetResting(bool value);
 	QString Version() const;
 	PcCheck *Check() { return &pc_check; }
 	PromptHints *Hints() { return &prompt_hints; }
@@ -152,6 +158,7 @@ signals:
 	void signInFailed();
 	void keysChanged();
 	void reduceMotionChanged();
+	void restingChanged();
 	void linkReceived();
 
 private:
@@ -165,6 +172,8 @@ private:
 	int last_seconds_left = -1;
 	bool graphics_card = true;
 	bool slow_video = false;
+	bool slow_menus = false;
+	bool resting = false;
 	PcCheck pc_check;
 	PromptHints prompt_hints;
 	QTimer second_timer;

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 #include <prompthints.h>
+#include <rentpad.h>
 
 #include <QSettings>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <cmath>
 
 extern "C" {
@@ -14,10 +16,13 @@ extern "C" {
 }
 
 static constexpr int read_every_ms = 150;
+static constexpr int light_read_every_ms = 300; // on a PC that needs its strength for the game
+static constexpr int slowest_read_every_ms = 700;
 
 PromptHints::PromptHints(QObject *parent) : QObject(parent)
 {
 	worker.setMaxThreadCount(1);
+	worker.setThreadPriority(QThread::LowestPriority); // the game comes first
 	clock.start();
 }
 
@@ -41,6 +46,8 @@ void PromptHints::SetActive(bool value)
 {
 	if(value == active)
 		return;
+	least_gap_ms = RentPad::Instance()->LightPc() ? light_read_every_ms : read_every_ms;
+	gap_ms = least_gap_ms.load();
 	active = value;
 	failures = 0;
 	if(!active)
@@ -60,7 +67,7 @@ void PromptHints::Clear()
 void PromptHints::Offer(const AVFrame *drawn)
 {
 	// A PC that can't hand over its pictures isn't asked again
-	if(!active || !drawn || failures >= 3 || clock.elapsed() - last_ms < read_every_ms)
+	if(!active || !drawn || failures >= 3 || clock.elapsed() - last_ms < gap_ms)
 		return;
 	if(busy.exchange(true))
 		return;
@@ -71,12 +78,16 @@ void PromptHints::Offer(const AVFrame *drawn)
 		return;
 	}
 	last_ms = clock.elapsed();
-	worker.start([this, mine]() mutable {
+	worker.start([this, mine, least = static_cast<qint64>(least_gap_ms.load())]() mutable {
+		QElapsedTimer took;
+		took.start();
 		std::vector<prompts::Prompt> found;
 		const bool read = ReadFrame(mine, &found);
 		const int width = mine->width, height = mine->height;
 		av_frame_free(&mine);
 		failures = read ? 0 : failures + 1;
+		// Never more than about a fifteenth of one processor core
+		gap_ms = static_cast<int>(std::clamp<qint64>(took.elapsed() * 15, least, slowest_read_every_ms));
 		busy = false;
 		QMetaObject::invokeMethod(this, [this, read, found, width, height]() {
 			if(read && active)

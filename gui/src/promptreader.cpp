@@ -99,6 +99,20 @@ int Root(std::vector<int> *parent, int i)
 	return i;
 }
 
+// Most of a picture has no white in it. Looks at 32 pixels at once, which the compiler turns into a
+// few vector instructions.
+inline bool AnyWhite(const uint8_t *line, int step, int white)
+{
+	uint8_t brightest = 0;
+	if(step == 1)
+		for(int i = 0; i < 32; i++)
+			brightest = std::max(brightest, line[i]);
+	else
+		for(int i = 0; i < 32; i++)
+			brightest = std::max(brightest, line[i * step]);
+	return brightest >= white;
+}
+
 // The boxes around every group of touching white pixels
 std::vector<Box> WhiteGroups(const uint8_t *luma, int width, int height, ptrdiff_t stride, int step, int white)
 {
@@ -114,8 +128,12 @@ std::vector<Box> WhiteGroups(const uint8_t *luma, int width, int height, ptrdiff
 		const uint8_t *line = luma + y * stride;
 		for(int x = 0; x < width; x++)
 		{
-			if(line[x * step] < white)
-				continue;
+			while(x + 32 <= width && !AnyWhite(line + x * step, step, white))
+				x += 32;
+			while(x < width && line[x * step] < white)
+				x++;
+			if(x >= width)
+				break;
 			const int from = x;
 			while(x + 1 < width && line[(x + 1) * step] >= white)
 				x++;
