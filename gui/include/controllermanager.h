@@ -36,6 +36,7 @@ class ControllerManager : public QObject
 		bool joystick_allow_background_events;
 		bool is_app_active;
 		bool moved;
+		QTimer *event_timer = nullptr;
 		uint8_t dualsense_intensity;
 
 		void ControllerClosed(Controller *controller);

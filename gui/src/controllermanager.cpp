@@ -129,6 +129,7 @@ static QSet<QPair<uint16_t, uint16_t>> chiaki_steam_virtual_controller_ids({
 static ControllerManager *instance = nullptr;
 
 #define UPDATE_INTERVAL_MS 4
+#define NO_CONTROLLER_INTERVAL_MS 100 // only has to notice one being plugged in
 #define MOVE_CHECK_MS 1000
 
 ControllerManager *ControllerManager::GetInstance()
@@ -153,9 +154,9 @@ ControllerManager::ControllerManager(QObject *parent)
 	if(SDL_Init(SDL_INIT_GAMECONTROLLER) < 0)
 		return;
 
-	auto timer = new QTimer(this);
-	connect(timer, &QTimer::timeout, this, &ControllerManager::HandleEvents);
-	timer->start(UPDATE_INTERVAL_MS);
+	event_timer = new QTimer(this);
+	connect(event_timer, &QTimer::timeout, this, &ControllerManager::HandleEvents);
+	event_timer->start(UPDATE_INTERVAL_MS);
 	auto move_timer = new QTimer(this);
 	connect(move_timer, &QTimer::timeout, this, &ControllerManager::CheckMoved);
 	move_timer->start(MOVE_CHECK_MS);
@@ -226,6 +227,11 @@ void ControllerManager::UpdateAvailableControllers()
 
 		current_controllers.insert(SDL_JoystickGetDeviceInstanceID(i));
 	}
+
+	// Looking 250 times a second keeps a slow PC busy for nothing when playing with keyboard and mouse
+	const int interval = current_controllers.isEmpty() ? NO_CONTROLLER_INTERVAL_MS : UPDATE_INTERVAL_MS;
+	if(event_timer && event_timer->interval() != interval)
+		event_timer->setInterval(interval);
 
 	if(current_controllers != available_controllers)
 	{
