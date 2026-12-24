@@ -140,6 +140,7 @@ FocusScope {
                             Txt { anchors.centerIn: parent; heading: true; font.pixelSize: 26; text: step.index + 1; color: step.now || page.stage === "finishing" ? "#1a0612" : Theme.muted }
                             SequentialAnimation on scale {
                                 running: step.now && page.stage === "waiting" && Theme.motion
+                                paused: running && Theme.resting
                                 loops: Animation.Infinite
                                 alwaysRunToEnd: true
                                 NumberAnimation { to: 1.12; duration: 600; easing.type: Easing.InOutSine }

@@ -482,6 +482,7 @@ private:
     QAtomicInteger<int> buffered_timer_fired = 0;
     qint64 last_update_us = 0;
     qint64 last_input_us = 0;
+    qint64 last_press_us = 0; // a click, a key or coming to the front, not just moving the mouse
     qint64 next_buffered_update_us = 0;
     qint64 last_buffered_interval_us = 0;
     QString pending_renderer_fallback_reason;

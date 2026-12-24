@@ -70,7 +70,7 @@ class RentPad : public QObject
 	Q_PROPERTY(bool reduceMotion READ ReduceMotion WRITE SetReduceMotion NOTIFY reduceMotionChanged)
 	// No separate graphics card, or this PC turned out slow: animations start switched off
 	Q_PROPERTY(bool lightPc READ LightPc NOTIFY reduceMotionChanged)
-	// No mouse or keys for a while, or another window is in front
+	// Nobody clicked or typed for a few seconds, or another window is in front
 	Q_PROPERTY(bool resting READ Resting NOTIFY restingChanged)
 	Q_PROPERTY(QString version READ Version CONSTANT)
 	Q_PROPERTY(PcCheck *check READ Check CONSTANT)

@@ -26,6 +26,8 @@ FocusScope {
     readonly property real unit: Math.min(width, height) / 380
     property bool animate: Theme.motion && visible
     readonly property bool still: Theme.resting && !busy
+    property real lively: still ? 0 : 1
+    Behavior on lively { NumberAnimation { duration: 700 } }
 
     Image {
         anchors.centerIn: parent
@@ -62,7 +64,7 @@ FocusScope {
             color: "transparent"
             border.width: 2
             border.color: index === 1 ? Theme.orange : portal.accent
-            opacity: portal.ready || portal.busy ? (1 - t) * 0.55 : 0
+            opacity: portal.ready || portal.busy ? (1 - t) * 0.55 * portal.lively : 0
             SequentialAnimation on t {
                 running: portal.animate
                 paused: running && portal.still

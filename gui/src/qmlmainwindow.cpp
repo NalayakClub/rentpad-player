@@ -5364,6 +5364,8 @@ renderer_backend_ready:
                 render_pending_during_cycle.storeRelaxed(0);
             }
             update_pending.storeRelaxed(0);
+            last_press_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+            RentPad::Instance()->SetResting(false);
             armQuickNeedSync("session_disconnected");
             quick_need_render.storeRelaxed(1);
             setStreamMaxFPS(60);
@@ -5405,13 +5407,14 @@ renderer_backend_ready:
         scheduleUpdate(true, UpdateRequestReason::Unknown);
     });
 
-    // Moving menus are only worth drawing while someone is looking at them
-    last_input_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
+    // Anything that moves makes every frame repaint the whole window. So the screens move for a few
+    // seconds after they open or someone clicks, then settle, and only what reacts is drawn.
+    last_input_us = last_press_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
     rest_timer = new QTimer(this);
-    rest_timer->setInterval(2000);
+    rest_timer->setInterval(1000);
     connect(rest_timer, &QTimer::timeout, this, [this]() {
-        const qint64 idle_us = static_cast<qint64>(chiaki_time_now_monotonic_us()) - last_input_us;
-        if (idle_us > (isActive() ? 10000000 : 3000000))
+        const qint64 idle_us = static_cast<qint64>(chiaki_time_now_monotonic_us()) - last_press_us;
+        if (idle_us > (isActive() ? 6000000 : 2000000))
             RentPad::Instance()->SetResting(true);
     });
     rest_timer->start();
@@ -7920,7 +7923,12 @@ bool QmlMainWindow::event(QEvent *event)
 {
     if (event->isInputEvent() || event->type() == QEvent::WindowActivate) {
         last_input_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
-        RentPad::Instance()->SetResting(false);
+        if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::KeyPress
+                || event->type() == QEvent::TouchBegin || event->type() == QEvent::WindowActivate) {
+            last_press_us = last_input_us;
+            if (!session)
+                RentPad::Instance()->SetResting(false);
+        }
     }
     switch (event->type()) {
     case QEvent::MouseMove:

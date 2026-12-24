@@ -18,7 +18,7 @@ QtObject {
     readonly property color amber: "#ffb648"
 
     readonly property bool motion: !RentPad.reduceMotion
-    // Nobody is using the app: what only moves for looks stops, and so does the drawing
+    // A few seconds after the last click: what only moves for looks stops, and so does the drawing
     readonly property bool resting: RentPad.resting
     readonly property int quick: motion ? 160 : 0
     readonly property int medium: motion ? 320 : 0
