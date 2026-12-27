@@ -31,8 +31,8 @@ FocusScope {
         advice = tip;
     }
     Keys.onEscapePressed: cancel()
-    Component.onCompleted: Chiaki.window.grabInput()
-    Component.onDestruction: Chiaki.window.releaseInput()
+    Component.onCompleted: { root.connectingPage = page; Chiaki.window.grabInput(); }
+    Component.onDestruction: { if (root.connectingPage === page) root.connectingPage = null; Chiaki.window.releaseInput(); }
 
     Timer { interval: 1500; running: true; onTriggered: page.canCancel = true }
     // Registration is done: the same press on Play carries on into the game

@@ -2611,11 +2611,14 @@ void QmlBackend::updatePsnHostsThread()
             else
             {
                 qCWarning(chiakiGui) << "Failed to get PS5 devices after max tries: " << PSN_DEVICES_TRIES;
-                num_devices_ps5 = 0;
+                // keep the list we have: no answer doesn't mean the consoles are gone
+                return;
             }
         }
         break;
     }
+    // A fresh list each time, so a PS5 the account was removed from goes away
+    QMap<QString, PsnHost> found, found_by_name;
     for (size_t i = 0; i < num_devices_ps5; i++)
     {
         ChiakiHolepunchDeviceInfo dev = device_info_ps5[i];
@@ -2627,24 +2630,29 @@ void QmlBackend::updatePsnHostsThread()
         QString name = QString(dev.device_name);
         bool ps5 = true;
         PsnHost psn_host(duid, name, ps5);
-        if(!psn_nickname_hosts.contains(name))
-            psn_nickname_hosts.insert(name, psn_host);
+        if(!found_by_name.contains(name))
+            found_by_name.insert(name, psn_host);
         // list unregistered PS5s too, so they can be registered via PSN from outside the home network
-        if(!psn_hosts.contains(duid))
-            psn_hosts.insert(duid, psn_host);
+        if(!found.contains(duid))
+            found.insert(duid, psn_host);
     }
     QByteArray duid_bytes(32, 'A');
     QString duid = QString(duid_bytes.toHex());
     QString name = QString("Main PS4 Console");
     bool ps5 = false;
     PsnHost psn_host(duid, name, ps5);
-    if(!psn_nickname_hosts.contains(name))
-        psn_nickname_hosts.insert(name, psn_host);
-    if(!psn_hosts.contains(duid) && (settings->GetPS4RegisteredHostsRegistered() > 0))
-        psn_hosts.insert(duid, psn_host);
+    if(!found_by_name.contains(name))
+        found_by_name.insert(name, psn_host);
+    if(!found.contains(duid) && (settings->GetPS4RegisteredHostsRegistered() > 0))
+        found.insert(duid, psn_host);
 
-    emit hostsChanged();
-    qCInfo(chiakiGui) << "Updated PSN hosts";
+    // this is a worker thread; the lists belong to the main one
+    QMetaObject::invokeMethod(this, [this, found, found_by_name]() {
+        psn_hosts = found;
+        psn_nickname_hosts = found_by_name;
+        emit hostsChanged();
+        qCInfo(chiakiGui) << "Updated PSN hosts";
+    }, Qt::QueuedConnection);
     if(device_info_ps5)
         chiaki_holepunch_free_device_list(&device_info_ps5);
 }

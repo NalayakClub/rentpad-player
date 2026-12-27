@@ -35,6 +35,9 @@ SESSION = {"connected": True, "muted": True, "cantDisplay": False, "measuredBitr
 playing = [("set", "chiaki", {"session": SESSION}), ("set", "window", {"hasVideo": True, "loadingTransitionComplete": True})]
 card = lambda status, text="", help="": {"status": status, "text": text, "help": help}
 GPU = "NVIDIA GeForce RTX 3050 Laptop GPU"
+ROW = {"id": "a1", "game": "Grand Theft Auto VI", "host": "Aarav", "day": "Tomorrow", "time": "7:00 pm – 9:00 pm", "live": False, "current": False}
+ROWS = [ROW, {**ROW, "id": "a2", "game": "Marvel’s Spider-Man 2", "host": "Kabir", "day": "Tue 29 Dec"}, {**ROW, "id": "a3", "game": "EA SPORTS FC 26", "day": "Sat 2 Jan"}, {**ROW, "id": "a4", "day": "Sun 3 Jan"}]
+LINKED = {"linked": True, "accountName": "Meera", "bookings": ROWS}
 state = lambda n: ("set", "chiaki", {"connectState": n})
 
 # name: (screen, before it loads, after it loads, over the game?)
@@ -42,9 +45,23 @@ state = lambda n: ("set", "chiaki", {"connectState": n})
 PROMPTS = [{"button": b, "x": .3 + .06 * (i % 6), "y": .4 + .12 * (i // 6), "size": .028} for i, b in enumerate(["triangle", "circle", "square", "cross", "l1", "r1", "l2", "r2", "l3", "r3", "l", "r"])]
 shots = {
     "home-new": ("Home", [], [], 0),
+    "home-booked": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": TWO}), ("set", "rentpad", LINKED)], [], 0),
+    "home-empty": ("Home", [("set", "settings", IN), ("set", "rentpad", {"linked": True})], [], 0),
+    "home-linking": ("Home", [("set", "rentpad", {"linking": True})], [], 0),
+    "home-later": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": PS5}), ("set", "rentpad", {**LIVE, "phase": "before", "secondsToStart": 100000})], [], 0),
+    "bookings": ("Bookings", [("set", "rentpad", {**LINKED, "bookings": [{**ROW, "day": "Today", "live": True, "current": True}] + ROWS[1:]})], [], 0),
+    "bookings-new": ("Bookings", [], [], 0),
+    "bookings-none": ("Bookings", [("set", "rentpad", {"linked": True, "accountName": "Meera"})], [], 0),
+    "pair": ("Pair", [("set", "settings", IN), ("set", "chiaki", {"hosts": PS5})], [], 0),
+    "pair-booked": ("Pair", [("set", "settings", IN), ("set", "rentpad", LIVE)], [("item", "wrong")], 0),
     "home-live": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": PS5}), ("set", "rentpad", LIVE)], [], 0),
     "home-pad": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": PS5, "controllers": [{"name": "DualSense", "playStation": True}]}), ("set", "rentpad", LIVE)], [], 0),
     "home-before": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": TWO}), ("set", "rentpad", {**LIVE, "phase": "before", "secondsToStart": 754, "game": "EA SPORTS FC 26"})], [], 0),
+    "home-starting": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": PS5}), ("set", "rentpad", {**LIVE, "startPending": True})], [], 0),
+    "home-waiting": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": PS5}), ("set", "rentpad", {**LIVE, "phase": "before", "secondsToStart": 754, "startPending": True})], [], 0),
+    "home-used": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": PS5}), ("set", "rentpad", {"playedPs5s": {"PS5-Home": "Aarav"}})], [("itemset", {"showAll": True})], 0),
+    "home-idle": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": PS5}), ("set", "rentpad", {"linked": True, "playedPs5s": {"PS5-Home": "Aarav"}})], [], 0),
+    "home-old": ("Home", [("set", "settings", IN), ("set", "chiaki", {"hosts": TWO}), ("set", "rentpad", {**LIVE, "playedPs5s": {"PS5-Home": "Karan"}})], [], 0),
     "home-search": ("Home", [("set", "settings", IN), ("set", "rentpad", LIVE)], [], 0),
     "signin": ("SignIn", [], [], 0),
     "signin-window": ("SignIn", [], [("item", "begin")], 0),
@@ -69,6 +86,7 @@ shots = {
     "game-leave": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "chiaki", "sessionStopDialogRequested", [])], 1),
     "game-problem": ("Game", [("set", "rentpad", LIVE)] + playing, [("send", "chiaki", "sessionError", ["Session stopped", "The PS5 closed the connection."]), ("set", "chiaki", {"session": None})], 0),
     "ended": ("Ended", [("set", "rentpad", {**LIVE, "phase": "over", "secondsLeft": 0})], [], 0),
+    "ended-saved": ("Ended", [("set", "rentpad", {**LIVE, "phase": "over", "secondsLeft": 0, "leftSaved": True})], [], 0),
     "controls": ("Controls", [], [], 0),
     "controls-drive": ("Controls", [], [("itemset", {"keySet": 1})], 0),
     "controls-other": ("Controls", [("set", "rentpad", {"gtaKeys": False})], [], 0),

@@ -23,6 +23,11 @@ Item {
     property string lastConsole
     property bool autoPlay: false
 
+    // The page that reaches the PS5 over the internet, while it is open
+    property var connectingPage: null
+    readonly property bool connecting: connectingPage !== null && !connectingPage.failure
+    Binding { target: RentPad; property: "inGame"; value: Chiaki.session !== null || root.connecting }
+
     function playOn(name) {
         lastConsole = name;
         const index = Chiaki.hosts.findIndex((h) => (h.name || h.address) === name);
@@ -166,6 +171,7 @@ Item {
     }
 
     function showControls() { stack.push(controlsComponent); }
+    function showBookings() { stack.push(bookingsComponent); }
     function showPlayerSettings() { stack.push(playerSettingsComponent); }
     function showPcCheck() { stack.push(pcCheckComponent); }
 
@@ -544,7 +550,7 @@ Item {
 
         function onRegistDialogRequested(host, ps5, duid) {
             if(!duid)
-                showRegistDialog(host, ps5);
+                stack.push(pairComponent, {host: host, ps5: ps5});
             else
                 Chiaki.autoRegister();
         }
@@ -567,9 +573,13 @@ Item {
             }
         }
 
-        function onBookingChanged() {
-            if (!Chiaki.session)
+        function onBookingOpened() {
+            if (!Chiaki.session && !root.connecting)
                 root.showMainView();
+        }
+
+        function onOtherBookingIgnored() {
+            toast.show("Your current session carries on", "Open the other booking again once this one is over.");
         }
     }
 
@@ -591,6 +601,16 @@ Item {
     Component {
         id: controlsComponent
         RP.Controls { }
+    }
+
+    Component {
+        id: bookingsComponent
+        RP.Bookings { }
+    }
+
+    Component {
+        id: pairComponent
+        RP.Pair { }
     }
 
     Component {

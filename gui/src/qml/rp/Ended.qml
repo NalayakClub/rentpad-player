@@ -5,6 +5,7 @@ import "."
 // Your time is over.
 FocusScope {
     id: page
+    Component.onCompleted: RentPad.sessionOver()
     Backdrop { anchors.fill: parent; energy: 0.4 }
     Logo { x: 36; y: 26; size: 34 }
     Column {
@@ -38,12 +39,13 @@ FocusScope {
             Txt { id: a; width: parent.width; horizontalAlignment: Text.AlignHCenter; heading: true; font.pixelSize: 68; text: "That’s your time" } }
         Rise { order: 2; width: parent.width; height: b.height
             Txt { id: b; width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 19; lineHeight: 1.25; color: Theme.muted
-                text: "Hope " + (RentPad.game || "the game") + " was fun. Finish on RentPad so your host knows you’re done and can remove your user from the PS5." } }
+                text: "Hope " + (RentPad.game || "the game") + " was fun. " + (RentPad.leftSaved ? "Your host can see that you’re done and will remove your user from the PS5."
+                    : "Finish on RentPad so your host knows you’re done and can remove your user from the PS5.") } }
         Rise { order: 3; width: buttons.width; height: buttons.height; anchors.horizontalCenter: parent.horizontalCenter
             Row {
                 id: buttons
                 spacing: 12
-                Btn { kind: "solid"; size: 19; focus: true; text: "Finish on RentPad"; onClicked: { RentPad.openSessionRoom(); RentPad.clearBooking(); root.showMainView(); } }
+                Btn { kind: "solid"; size: 19; focus: true; text: RentPad.leftSaved ? "Back to RentPad" : "Finish on RentPad"; onClicked: { RentPad.openSessionRoom(); RentPad.clearBooking(); root.showMainView(); } }
                 Btn { size: 19; text: "Book more time"; onClicked: RentPad.openSite("/browse") }
             }
         }

@@ -8,22 +8,54 @@ FocusScope {
     id: home
     readonly property bool signedIn: Chiaki.settings.psnRefreshToken !== "" && Chiaki.settings.psnAccountId !== ""
     // index is the place in the engine's own list, which connecting needs
-    readonly property var consoles: Chiaki.hosts.map((h, i) => ({ index: i, name: h.name || h.address, ps5: h.ps5, near: h.discovered || h.manual, state: h.state || "", registered: h.registered, shown: h.display !== false })).filter((h) => h.shown)
+    readonly property var everyPs5: Chiaki.hosts.map((h, i) => ({ index: i, name: h.name || h.address, ps5: h.ps5, near: h.discovered || h.manual, state: h.state || "", registered: h.registered, shown: h.display !== false })).filter((h) => h.shown)
+    // PlayStation can keep listing a PS5 after its host removed the player, so an earlier host's stays out of the way,
+    // and so does one the player hid. "Show" brings them all back.
+    property bool showAll: false
+    function earlier(h) {
+        const whose = RentPad.playedPs5s[h.name];
+        return whose !== undefined && !h.near && (!RentPad.hasBooking || (RentPad.host !== "" && whose !== RentPad.host));
+    }
+    readonly property var consoles: showAll ? everyPs5 : everyPs5.filter((h) => !earlier(h) && !RentPad.hiddenPs5s.includes(h.name))
+    readonly property int away: everyPs5.length - consoles.length
+    // Nothing booked, and only earlier hosts' PS5s on the account: there is nothing to look for yet
+    readonly property bool idle: signedIn && !consoles.length && away > 0 && !RentPad.hasBooking
     property string picked: root.lastConsole
     readonly property var target: consoles.find((h) => h.name === picked) || (consoles.length === 1 ? consoles[0] : null)
     readonly property string phase: RentPad.phase
-    readonly property bool canPlay: signedIn && target !== null && (phase === "live" || phase === "none")
-    readonly property bool searching: signedIn && !consoles.length
+    readonly property string targetName: target ? target.name : ""
+    // The booking on this PS5 is over. One in your own home isn't a booking, so it still plays
+    readonly property bool usedUp: phase === "none" && target !== null && earlier(target)
+    readonly property bool canPlay: signedIn && target !== null && !usedUp && (phase === "live" || phase === "none")
+    // Play was already pressed on rentpad.in, so nobody has to press it twice
+    // Never by itself on a PS5 that may be an earlier host's: then the player picks
+    property bool chosenHere: false
+    readonly property bool sure: chosenHere || (consoles.length === 1 && (targetName !== RentPad.bookedPs5 || RentPad.host === RentPad.bookedHost))
+    readonly property bool starting: RentPad.startPending && canPlay && phase === "live" && sure
+    onTargetNameChanged: if (starter.running) starter.restart()
+    readonly property bool listing: !RentPad.hasBooking && RentPad.bookings.length > 0
+    readonly property bool searching: signedIn && !consoles.length && !idle
+
+    function hide(name) {
+        showAll = false;
+        RentPad.hidePs5(name);
+    }
 
     function go() {
         if (!signedIn)
             root.showPSNTokenDialog("", false);
-        else if (canPlay)
+        else if (canPlay) {
+            RentPad.startPending = false;
             root.playOn(target.name);
+        }
     }
 
-    // A newly added PS5 can take a moment to show up on the account
-    Timer { interval: 12000; repeat: true; running: home.searching && home.visible; onTriggered: Chiaki.refreshPsnToken() }
+    // A moment to see which PS5 it is, or stop it. A PS5 in the same home may be the player's own,
+    // so the host's gets longer to show up.
+    Timer { id: starter; interval: home.target && home.target.near ? 8000 : 3000; running: home.starting && home.visible; onTriggered: home.go() }
+
+    // A newly added PS5 can take a moment to show up on the account, also when another one is already there
+    Timer { interval: home.searching ? 12000 : 30000; repeat: true; running: home.visible && (home.searching || (home.signedIn && RentPad.hasBooking)); onTriggered: Chiaki.refreshPsnToken() }
 
     Backdrop { anchors.fill: parent; energy: home.phase === "live" ? 0.55 : 0.1 }
 
@@ -34,7 +66,7 @@ FocusScope {
         spacing: 6
         Btn { kind: "bare"; size: 15; text: "Controls"; onClicked: root.showControls() }
         Btn { kind: "bare"; size: 15; text: "Settings"; onClicked: root.showPlayerSettings() }
-        Btn { kind: "bare"; size: 15; text: "My bookings"; onClicked: RentPad.openSite("/bookings") }
+        Btn { kind: "bare"; size: 15; text: "My bookings"; onClicked: root.showBookings() }
     }
 
     Item {
@@ -67,7 +99,7 @@ FocusScope {
                             }
                         }
                         Txt { font.pixelSize: 16; font.weight: Font.DemiBold; color: Theme.muted; wrapMode: Text.NoWrap
-                            text: home.phase === "live" ? "Your time is running" : home.phase === "before" ? "Coming up" : "No booking open" }
+                            text: home.phase === "live" ? "Your time is running" : home.phase === "before" ? "Coming up" : home.listing ? "Coming up" : RentPad.linked ? "Nothing booked" : "No booking open" }
                     }
                     Txt {
                         width: parent.width
@@ -77,7 +109,7 @@ FocusScope {
                         maximumLineCount: 3
                         elide: Text.ElideRight
                         // U+2060 keeps names like Spider-Man on one line
-                        text: RentPad.hasBooking ? (RentPad.game || "Your session").replace(/-/g, "\u2060-\u2060") : "Ready when\nyou are"
+                        text: RentPad.hasBooking ? (RentPad.game || "Your session").replace(/-/g, "\u2060-\u2060") : home.listing ? "You’re booked" : "Ready when\nyou are"
                     }
                     Txt {
                         width: Math.min(parent.width, 480)
@@ -85,7 +117,9 @@ FocusScope {
                         color: Theme.muted
                         lineHeight: 1.2
                         text: RentPad.hasBooking ? (RentPad.host ? "On " + RentPad.host + "’s PS5" : "On your host’s PS5") + "  ·  " + RentPad.timeRange
-                            : "Open your booking on rentpad.in and press Play. It opens right here, with your game and your time."
+                            : home.listing ? "It opens here by itself an hour before it starts."
+                            : RentPad.linked ? "Book a PS5 on rentpad.in. Once it’s paid, it shows up here and starts on time."
+                            : "Connect your RentPad account and your bookings show up here. Or press Play in your booking on rentpad.in."
                     }
                 }
             }
@@ -106,6 +140,21 @@ FocusScope {
                         color: home.phase === "live" && RentPad.secondsLeft <= 600 ? Theme.amber : Theme.ink
                         text: home.phase === "before" && RentPad.secondsToStart >= 86400 ? Theme.spoken(RentPad.secondsToStart) : Theme.clock(home.phase === "before" ? RentPad.secondsToStart : RentPad.secondsLeft)
                     }
+                }
+            }
+
+            Rise {
+                order: 1
+                width: parent.width; height: coming.height
+                visible: home.listing
+                Column {
+                    id: coming
+                    width: Math.min(parent.width, 520)
+                    spacing: 8
+                    // Two when the PS5 picker needs the room
+                    readonly property int most: home.signedIn && home.consoles.length > 1 ? 2 : 3
+                    Repeater { model: RentPad.bookings.slice(0, coming.most); BookingRow { width: coming.width } }
+                    Btn { visible: RentPad.bookings.length > coming.most; kind: "bare"; size: 15; text: "See all " + RentPad.bookings.length; onClicked: root.showBookings() }
                 }
             }
 
@@ -135,12 +184,25 @@ FocusScope {
                         Txt { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 17; wrapMode: Text.NoWrap; color: check.ok ? Theme.ink : Theme.muted; text: check.label }
                         Btn { anchors.verticalCenter: parent.verticalCenter; visible: check.action; kind: "bare"; size: 15; text: check.action; onClicked: check.act() }
                     }
+                    Check {
+                        visible: !RentPad.linked && (!RentPad.hasBooking || RentPad.linking)
+                        ok: false
+                        label: RentPad.linking ? "Say yes in your browser…" : "Connect RentPad"
+                        action: RentPad.linking ? "Open it again" : "Connect"
+                        onAct: RentPad.connectAccount()
+                    }
+                    Txt { width: Math.min(parent.width, 460); visible: text; font.pixelSize: 15; color: Theme.amber; text: RentPad.accountProblem }
                     Check { ok: home.signedIn; label: home.signedIn ? "Signed in to PlayStation" : "Sign in to PlayStation"; action: home.signedIn ? "" : "Sign in"; onAct: home.go() }
                     Check {
                         ok: home.consoles.length > 0
-                        label: home.consoles.length > 1 ? home.consoles.length + " PS5s on your account" : home.consoles.length ? home.consoles[0].name + " found" : home.signedIn ? "Looking for the host’s PS5…" : "Find the host’s PS5"
-                        action: home.searching ? "Look again" : ""
-                        onAct: Chiaki.refreshPsnToken()
+                        label: home.consoles.length > 1 ? home.consoles.length + " PS5s on your account" : home.consoles.length ? home.consoles[0].name + " found" : home.idle ? "The host’s PS5 shows up here once you’re booked" : home.signedIn ? "Looking for the host’s PS5…" : "Find the host’s PS5"
+                        action: home.searching ? "Look again" : home.consoles.length === 1 ? "Not it? Hide" : ""
+                        onAct: home.searching ? Chiaki.refreshPsnToken() : home.hide(home.consoles[0].name)
+                    }
+                    Btn {
+                        visible: home.away > 0; kind: "bare"; size: 15
+                        text: home.away > 1 ? home.away + " other PS5s hidden. Show" : "1 other PS5 hidden. Show"
+                        onClicked: { RentPad.showHiddenPs5s(); home.showAll = true; }
                     }
                     Check {
                         // This app is for keyboard and mouse: a DualSense belongs in Sony's own app.
@@ -184,9 +246,10 @@ FocusScope {
                                 size: 15
                                 kind: chosen ? "solid" : "soft"
                                 text: modelData.name
-                                onClicked: home.picked = modelData.name
+                                onClicked: { home.picked = modelData.name; home.chosenHere = true; }
                             }
                         }
+                        Btn { visible: home.target !== null; kind: "bare"; size: 15; text: "Hide " + home.targetName; onClicked: home.hide(home.targetName) }
                     }
                 }
             }
@@ -199,11 +262,17 @@ FocusScope {
             anchors { right: parent.right; rightMargin: parent.width * 0.02; verticalCenter: parent.verticalCenter; verticalCenterOffset: -34 }
             focus: true
             ready: !home.signedIn || home.canPlay
+            busy: home.starting
             progress: home.phase === "live" ? RentPad.progress : -1
             accent: home.phase === "live" && RentPad.secondsLeft <= 600 ? Theme.amber : Theme.pink
-            label: !home.signedIn ? "Sign in to play" : home.phase === "before" ? "Almost time" : home.canPlay ? "Play" : home.consoles.length ? "Pick a PS5" : "Waiting for the PS5"
-            note: !home.signedIn ? "It takes about a minute, once" : home.phase === "before" ? "Play unlocks when your time starts" : home.canPlay ? home.target.name : home.consoles.length ? "Choose the host’s on the left" : "Ask your host if it’s on"
+            label: !home.signedIn ? "Sign in to play" : home.phase === "before" ? (RentPad.secondsToStart > 3600 ? "Booked" : "Almost time") : home.starting ? "Starting…" : home.canPlay ? "Play" : home.usedUp ? "Session over" : home.idle ? (home.listing ? "Booked" : "Nothing booked") : home.consoles.length ? "Pick a PS5" : "Waiting for the PS5"
+            note: !home.signedIn ? "With your PlayStation account, once" : home.phase === "before" ? (RentPad.startPending ? "Keep this open: it starts by itself on time" : "Play unlocks when your time starts") : home.starting ? "On " + home.target.name : home.canPlay ? home.target.name : home.usedUp || home.idle ? (RentPad.linked ? "Your next booking opens here by itself" : "Press Play on your next booking at rentpad.in") : home.consoles.length ? "Choose the host’s on the left" : "Ask your host if it’s on"
             onActivated: home.go()
+        }
+        Btn {
+            anchors { horizontalCenter: portal.horizontalCenter; bottom: parent.bottom }
+            visible: home.starting; kind: "bare"; size: 16; text: "Not now"
+            onClicked: RentPad.startPending = false
         }
     }
 }

@@ -57,6 +57,8 @@ QtObject {
     signal registDialogRequested(string host, bool ps5, string duid)
     function refreshPsnToken() { log("refresh"); }
     function connectToHost(i, n) { log("connect", i, n); }
+    property var registered: null
+    function registerHost(host, id, pin, cpin, broadcast, target, cb) { log("register", host, pin, cpin, broadcast, target); registered = cb; return true; }
     function autoRegister() { log("autoRegister"); }
     function stopSession(sleep) { log("stop", sleep); session = null; }
     function psnCancel(t) { log("cancel"); }

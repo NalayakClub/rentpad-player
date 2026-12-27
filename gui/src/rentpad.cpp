@@ -6,14 +6,22 @@
 
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeySequence>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLocale>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QProcess>
+#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QUrlQuery>
@@ -29,6 +37,8 @@ static const QString site = QStringLiteral("https://rentpad.in");
 static const QString server_name = QStringLiteral("rentpad-player");
 static constexpr int max_link_length = 2048;
 static constexpr qint64 max_session_ms = 24LL * 60 * 60 * 1000;
+static constexpr qint64 near_ms = 60LL * 60 * 1000; // a booking this close opens by itself
+static constexpr qint64 next_hour_ms = 15LL * 60 * 1000; // when to look for, and carry on with, the next hour
 
 namespace rentpad
 {
@@ -75,8 +85,30 @@ bool ParseLink(const QString &link, Booking *out)
 	b.server_now_ms = text("now").toLongLong();
 	b.game = CleanText(text("game"), 60);
 	b.host = CleanText(text("host"), 40);
+	static const QRegularExpression key_format(QStringLiteral("\\A[A-Za-z0-9_-]{20,64}\\z"));
+	b.key = text("key");
+	if(!key_format.match(b.key).hasMatch())
+		b.key.clear();
+	b.auto_start = text("auto") != QLatin1String("0");
 	*out = b;
 	return true;
+}
+
+bool ParseConnectLink(const QString &link, QString *code, QString *state)
+{
+	const QString trimmed = link.trimmed();
+	if(trimmed.isEmpty() || trimmed.size() > max_link_length)
+		return false;
+	const QUrl url(trimmed, QUrl::StrictMode);
+	if(!url.isValid() || url.scheme().compare(QLatin1String("rentpad"), Qt::CaseInsensitive) != 0
+			|| url.host().compare(QLatin1String("connect"), Qt::CaseInsensitive) != 0)
+		return false;
+	const QUrlQuery query(url);
+	*code = query.queryItemValue(QStringLiteral("code"), QUrl::FullyDecoded);
+	*state = query.queryItemValue(QStringLiteral("state"), QUrl::FullyDecoded);
+	static const QRegularExpression code_format(QStringLiteral("\\A[A-Za-z0-9_.-]{20,300}\\z"));
+	static const QRegularExpression state_format(QStringLiteral("\\A[A-Za-z0-9_-]{16,64}\\z"));
+	return code_format.match(*code).hasMatch() && state_format.match(*state).hasMatch();
 }
 
 bool SendToRunning(const QString &link)
@@ -113,6 +145,21 @@ RentPad::RentPad(QObject *parent)
 	connect(&second_timer, &QTimer::timeout, this, &RentPad::OnSecond);
 	clipboard_timer.setInterval(500);
 	connect(&clipboard_timer, &QTimer::timeout, this, &RentPad::CheckClipboard);
+	booked_ps5 = QSettings().value(QStringLiteral("rentpad/booked_ps5")).toString();
+	booked_host = QSettings().value(QStringLiteral("rentpad/booked_host")).toString();
+	played_ps5s = QSettings().value(QStringLiteral("rentpad/played_ps5s")).toMap();
+	hidden_ps5s = QSettings().value(QStringLiteral("rentpad/hidden_ps5s")).toStringList();
+	app_token = QSettings().value(QStringLiteral("rentpad/app_token")).toString();
+	app_name = QSettings().value(QStringLiteral("rentpad/app_name")).toString();
+	bookings_timer.setSingleShot(true);
+	connect(&bookings_timer, &QTimer::timeout, this, &RentPad::refreshBookings);
+	if(Linked())
+		QTimer::singleShot(0, this, &RentPad::refreshBookings);
+	// Back from the browser, maybe with a new booking
+	connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+		if(state == Qt::ApplicationActive && QDateTime::currentMSecsSinceEpoch() - bookings_at > 20000)
+			refreshBookings();
+	});
 	slow_menus = QSettings().value(QStringLiteral("rentpad/slow_menus"), false).toBool();
 	slow_video = PcCheck::SlowVideo();
 	connect(&pc_check, &PcCheck::changed, this, [this]() {
@@ -169,33 +216,300 @@ qint64 RentPad::Now() const
 
 bool RentPad::openLink(const QString &link)
 {
+	QString code, state;
+	if(rentpad::ParseConnectLink(link, &code, &state))
+	{
+		// Only the answer to our own question counts
+		if(!Linking() || state != link_state)
+			return false;
+		FinishConnecting(code);
+		return true;
+	}
 	rentpad::Booking next;
 	if(!rentpad::ParseLink(link, &next))
 		return false;
-	booking = next;
+	for(const auto &known : std::as_const(account_bookings))
+	{
+		if(known.id != next.id)
+			continue;
+		next.ps5 = known.ps5;
+		next.from_account = true;
+	}
+	const bool same = HasBooking() && next.id == booking.id;
+	if(in_game && HasBooking() && Now() < booking.end_ms)
+	{
+		const bool next_hour = next.host == booking.host && qAbs(next.start_ms - booking.end_ms) <= 60000;
+		if(!same && !next_hour)
+		{
+			// Taking it would drop the clock that ends the session being played
+			emit otherBookingIgnored();
+			return false;
+		}
+		next.start_ms = booking.start_ms; // the next hour carries on from this one, as one long session
+	}
 	// The link carries RentPad's clock, so a PC with a wrong clock still ends on time.
 	// Small differences are just the time the browser took to open us.
 	const qint64 off = next.server_now_ms > 0 ? next.server_now_ms - QDateTime::currentMSecsSinceEpoch() : 0;
 	clock_skew_ms = qAbs(off) > 15000 ? off : 0;
+	Take(next);
+	emit bookingOpened();
+	return true;
+}
+
+void RentPad::Take(const rentpad::Booking &next)
+{
+	const bool same = HasBooking() && next.id == booking.id;
+	booking = next;
 	last_seconds_left = -1;
+	if(!same)
+	{
+		left_saved = false;
+		emit leftSavedChanged();
+	}
+	SetStartPending(booking.auto_start && !in_game);
 	second_timer.start();
 	kbm::SetGameName(booking.game);
 	emit bookingChanged();
+	emit bookingsChanged(); // which one is current
 	emit keysChanged(); // a GTA booking has its own keys
 	OnSecond();
-	return true;
 }
 
 void RentPad::clearBooking()
 {
 	booking = {};
-	clock_skew_ms = 0;
 	last_seconds_left = -1;
 	second_timer.stop();
+	SetStartPending(false);
 	kbm::SetGameName(booking.game);
 	emit bookingChanged();
+	emit bookingsChanged();
 	emit keysChanged(); // a GTA booking has its own keys
 	emit tick();
+	TakeNearest();
+}
+
+// ---- The RentPad account ----
+
+static QString RandomText()
+{
+	quint32 words[8];
+	QRandomGenerator::system()->fillRange(words);
+	return QString::fromLatin1(QByteArray(reinterpret_cast<const char *>(words), sizeof(words)).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+}
+
+void RentPad::connectAccount()
+{
+	// The browser only gets a fingerprint of the secret, so the code it hands back is no use to anyone else
+	link_secret = RandomText();
+	link_state = RandomText();
+	app_problem.clear();
+	emit accountChanged();
+	const QByteArray fingerprint = QCryptographicHash::hash(link_secret.toLatin1(), QCryptographicHash::Sha256).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
+	QDesktopServices::openUrl(QUrl(site + QStringLiteral("/connect?c=") + QString::fromLatin1(fingerprint) + QStringLiteral("&s=") + link_state));
+}
+
+void RentPad::FinishConnecting(const QString &code)
+{
+	const QString secret = link_secret;
+	link_state.clear(); // the same link can't come in twice
+	Post(QStringLiteral("/api/app/connect"), { { QStringLiteral("code"), code }, { QStringLiteral("secret"), secret } }, [this, secret](int status, const QJsonObject &answer) {
+		if(link_secret != secret)
+			return; // started again since
+		link_secret.clear();
+		const QString token = answer.value(QLatin1String("token")).toString();
+		if(status != 200 || token.isEmpty())
+		{
+			app_problem = status == 0 || status >= 500 ? tr("Couldn’t reach RentPad. Check your internet and connect again.") : tr("That didn’t work. Connect again.");
+			emit accountChanged();
+			return;
+		}
+		app_token = token;
+		app_name = rentpad::CleanText(answer.value(QLatin1String("name")).toString(), 40);
+		QSettings settings;
+		settings.setValue(QStringLiteral("rentpad/app_token"), app_token);
+		settings.setValue(QStringLiteral("rentpad/app_name"), app_name);
+		emit accountChanged();
+		refreshBookings();
+	});
+}
+
+void RentPad::disconnectAccount()
+{
+	ForgetAccount(QString());
+}
+
+void RentPad::ForgetAccount(const QString &problem)
+{
+	app_token.clear();
+	app_name.clear();
+	link_secret.clear();
+	link_state.clear();
+	app_problem = problem;
+	QSettings settings;
+	settings.remove(QStringLiteral("rentpad/app_token"));
+	settings.remove(QStringLiteral("rentpad/app_name"));
+	bookings_timer.stop();
+	account_bookings.clear();
+	if(HasBooking() && booking.from_account && !in_game)
+		clearBooking();
+	emit accountChanged();
+	emit bookingsChanged();
+}
+
+void RentPad::refreshBookings()
+{
+	if(!Linked() || bookings_loading)
+		return;
+	bookings_loading = true;
+	bookings_at = QDateTime::currentMSecsSinceEpoch();
+	const QString token = app_token;
+	Post(QStringLiteral("/api/app/bookings"), { { QStringLiteral("token"), token } }, [this, token](int status, const QJsonObject &answer) {
+		bookings_loading = false;
+		if(app_token != token)
+		{
+			refreshBookings(); // another account since
+			return;
+		}
+		if(status == 401)
+		{
+			ForgetAccount(tr("The app was signed out of RentPad. Connect again to see your bookings."));
+			return;
+		}
+		const QString problem = status == 200 ? QString() : status == 403 ? tr("This RentPad account is suspended. Write to support@rentpad.in.") : tr("Couldn’t reach RentPad. Trying again soon.");
+		if(problem != app_problem)
+		{
+			app_problem = problem;
+			emit accountChanged();
+		}
+		if(status == 200)
+			ApplyBookings(answer);
+		// More often near the end of a session, in case the next hour gets booked
+		bookings_timer.start(status == 0 || status >= 500 ? 60000 : in_game && HasBooking() && booking.end_ms - Now() < next_hour_ms ? 120000 : 300000);
+	});
+}
+
+void RentPad::ApplyBookings(const QJsonObject &answer)
+{
+	const qint64 server_now = static_cast<qint64>(answer.value(QLatin1String("now")).toDouble());
+	const qint64 off = server_now > 0 ? server_now - QDateTime::currentMSecsSinceEpoch() : 0;
+	clock_skew_ms = qAbs(off) > 15000 ? off : 0;
+
+	QList<rentpad::Booking> list;
+	const QJsonArray rows = answer.value(QLatin1String("bookings")).toArray();
+	for(const QJsonValue &row : rows)
+	{
+		const QJsonObject r = row.toObject();
+		rentpad::Booking b;
+		b.id = r.value(QLatin1String("id")).toString();
+		b.start_ms = static_cast<qint64>(r.value(QLatin1String("start")).toDouble());
+		b.end_ms = static_cast<qint64>(r.value(QLatin1String("end")).toDouble());
+		static const QRegularExpression id_format(QStringLiteral("\\A[A-Za-z0-9_-]{4,64}\\z"));
+		if(!id_format.match(b.id).hasMatch() || b.start_ms <= 0 || b.end_ms <= b.start_ms || b.end_ms - b.start_ms > max_session_ms)
+			continue;
+		b.game = rentpad::CleanText(r.value(QLatin1String("game")).toString(), 60);
+		b.host = rentpad::CleanText(r.value(QLatin1String("host")).toString(), 40);
+		b.key = r.value(QLatin1String("key")).toString();
+		b.ps5 = r.value(QLatin1String("ps5")).toString();
+		b.from_account = true;
+		list.append(b);
+	}
+	account_bookings = list;
+	emit bookingsChanged();
+
+	if(HasBooking())
+	{
+		bool listed = false;
+		for(const auto &b : std::as_const(list))
+		{
+			if(b.id != booking.id)
+				continue;
+			listed = true;
+			booking.ps5 = b.ps5;
+			booking.from_account = true;
+		}
+		if(in_game && !booking.ps5.isEmpty() && booking.end_ms - Now() < next_hour_ms)
+		{
+			// The next hour on the same PS5 is paid too: carry on as one long session
+			for(const auto &b : std::as_const(list))
+			{
+				if(b.ps5 != booking.ps5 || b.id == booking.id || qAbs(b.start_ms - booking.end_ms) > 60000 || Now() >= booking.end_ms)
+					continue;
+				rentpad::Booking next = b;
+				next.start_ms = booking.start_ms;
+				Take(next);
+				break;
+			}
+		}
+		else if(!in_game && booking.from_account && !listed && Phase() != QLatin1String("over"))
+			clearBooking(); // cancelled, or finished on the site
+	}
+	TakeNearest();
+}
+
+// Nothing open: the booking that is on now, or starts within the hour, opens by itself.
+void RentPad::TakeNearest()
+{
+	if(HasBooking() || in_game)
+		return;
+	for(const auto &b : std::as_const(account_bookings))
+	{
+		if(b.end_ms <= Now())
+			continue;
+		if(b.start_ms - Now() > near_ms)
+			return; // soonest first, so the rest are later still
+		rentpad::Booking next = b;
+		next.auto_start = b.id != joined_id; // already played: they left on purpose
+		Take(next);
+		return;
+	}
+}
+
+void RentPad::openBooking(const QString &id)
+{
+	if(HasBooking() && booking.id == id)
+	{
+		if(!in_game && booking.start_ms - Now() > near_ms)
+			clearBooking();
+		return;
+	}
+	if(in_game)
+	{
+		emit otherBookingIgnored();
+		return;
+	}
+	for(const auto &b : std::as_const(account_bookings))
+	{
+		if(b.id != id || b.end_ms <= Now())
+			continue;
+		const rentpad::Booking next = b;
+		Take(next);
+		return;
+	}
+}
+
+QVariantList RentPad::Bookings() const
+{
+	const QLocale locale;
+	const QDate today = QDateTime::fromMSecsSinceEpoch(Now()).date();
+	QVariantList out;
+	for(const auto &b : account_bookings)
+	{
+		if(b.end_ms <= Now())
+			continue;
+		const QDateTime start = QDateTime::fromMSecsSinceEpoch(b.start_ms), end = QDateTime::fromMSecsSinceEpoch(b.end_ms);
+		const qint64 days = today.daysTo(start.date());
+		out.append(QVariantMap{
+			{ QStringLiteral("id"), b.id },
+			{ QStringLiteral("game"), b.game },
+			{ QStringLiteral("host"), b.host },
+			{ QStringLiteral("day"), days <= 0 ? tr("Today") : days == 1 ? tr("Tomorrow") : locale.toString(start.date(), QStringLiteral("ddd d MMM")) },
+			{ QStringLiteral("time"), locale.toString(start.time(), QLocale::ShortFormat) + QStringLiteral(" \u2013 ") + locale.toString(end.time(), QLocale::ShortFormat) },
+			{ QStringLiteral("live"), b.start_ms <= Now() },
+			{ QStringLiteral("current"), b.id == booking.id },
+		});
+	}
+	return out;
 }
 
 void RentPad::restartApp()
@@ -206,7 +520,9 @@ void RentPad::restartApp()
 		const auto text = [](const QString &value) { return QString::fromLatin1(QUrl::toPercentEncoding(value)); };
 		args.append(QStringLiteral("rentpad://play?id=%1&start=%2&end=%3&now=%4&game=%5&host=%6").arg(
 				text(booking.id), QString::number(booking.start_ms), QString::number(booking.end_ms),
-				QString::number(Now()), text(booking.game), text(booking.host)));
+				QString::number(Now()), text(booking.game), text(booking.host))
+				+ (booking.key.isEmpty() ? QString() : QStringLiteral("&key=") + booking.key)
+				+ (start_pending ? QString() : QStringLiteral("&auto=0")));
 	}
 	// Stop answering first, or the new copy would hand its link back to this one and close
 	delete server;
@@ -274,6 +590,99 @@ void RentPad::OnSecond()
 			emit timeUp();
 	}
 	last_seconds_left = left;
+}
+
+void RentPad::SetStartPending(bool value)
+{
+	if(start_pending == value)
+		return;
+	start_pending = value;
+	emit startPendingChanged();
+}
+
+void RentPad::SetInGame(bool value)
+{
+	if(in_game == value)
+		return;
+	in_game = value;
+	emit inGameChanged();
+}
+
+void RentPad::playingOn(const QString &ps5)
+{
+	if(!HasBooking())
+		return;
+	if(!ps5.isEmpty() && (booked_ps5 != ps5 || booked_host != booking.host))
+	{
+		booked_ps5 = ps5;
+		booked_host = booking.host;
+		played_ps5s.insert(booked_ps5, booked_host);
+		QSettings settings;
+		settings.setValue(QStringLiteral("rentpad/played_ps5s"), played_ps5s);
+		settings.setValue(QStringLiteral("rentpad/booked_ps5"), booked_ps5);
+		settings.setValue(QStringLiteral("rentpad/booked_host"), booked_host);
+		emit bookedPs5Changed();
+	}
+	if(joined_id == booking.id)
+		return; // back after a drop
+	joined_id = booking.id;
+	Report(booking.id, booking.key, QStringLiteral("joined"), 3);
+}
+
+void RentPad::hidePs5(const QString &ps5)
+{
+	if(ps5.isEmpty() || hidden_ps5s.contains(ps5))
+		return;
+	hidden_ps5s.append(ps5);
+	QSettings().setValue(QStringLiteral("rentpad/hidden_ps5s"), hidden_ps5s);
+	emit hiddenPs5sChanged();
+}
+
+void RentPad::showHiddenPs5s()
+{
+	if(hidden_ps5s.isEmpty())
+		return;
+	hidden_ps5s.clear();
+	QSettings().remove(QStringLiteral("rentpad/hidden_ps5s"));
+	emit hiddenPs5sChanged();
+}
+
+void RentPad::sessionOver()
+{
+	if(HasBooking() && joined_id == booking.id && !left_saved)
+		Report(booking.id, booking.key, QStringLiteral("left"), 3);
+}
+
+void RentPad::Post(const QString &path, const QJsonObject &body, const std::function<void(int, const QJsonObject &)> &done)
+{
+	if(!web)
+		web = new QNetworkAccessManager(this);
+	QNetworkRequest request(QUrl(site + path));
+	request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+	request.setTransferTimeout(10000);
+	QNetworkReply *reply = web->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+	connect(reply, &QNetworkReply::finished, this, [reply, done]() {
+		reply->deleteLater();
+		const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		done(status, QJsonDocument::fromJson(reply->readAll()).object());
+	});
+}
+
+// Saves the player two clicks: the session room shows both sides that they connected, and that they stopped.
+void RentPad::Report(const QString &id, const QString &key, const QString &step, int tries_left)
+{
+	if(key.isEmpty())
+		return;
+	Post(QStringLiteral("/api/session/step"), { { QStringLiteral("id"), id }, { QStringLiteral("key"), key }, { QStringLiteral("step"), step } }, [this, id, key, step, tries_left](int status, const QJsonObject &) {
+		if(status == 200 && step == QLatin1String("left") && booking.id == id)
+		{
+			left_saved = true;
+			emit leftSavedChanged();
+		}
+		// No answer, or RentPad had a hiccup. Any other answer is final
+		if((status == 0 || status >= 500) && tries_left > 1)
+			QTimer::singleShot(5000, this, [this, id, key, step, tries_left]() { Report(id, key, step, tries_left - 1); });
+	});
 }
 
 void RentPad::openSessionRoom() const

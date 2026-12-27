@@ -24,6 +24,15 @@ Page {
     Setting { name: "Start with my mic on"; about: "Others in the game can hear you"; Switch { label: "Start with my mic on"; checked: Chiaki.settings.startMicUnmuted; onToggled: (v) => Chiaki.settings.startMicUnmuted = v } }
     Setting { name: "Fewer animations"; about: RentPad.lightPc ? "Keeps the app quick. Best left on for this PC." : "Keeps the screens still"; Switch { label: "Fewer animations"; checked: RentPad.reduceMotion; onToggled: (v) => RentPad.reduceMotion = v } }
     Setting {
+        name: "RentPad account"
+        about: RentPad.linked ? (RentPad.accountName ? "Connected as " + RentPad.accountName : "Connected") + ". Your bookings show up in the app." : RentPad.linking ? "Say yes in your browser" : "Not connected. Connect it to see your bookings here."
+        Row {
+            spacing: 8
+            Btn { size: 15; visible: !RentPad.linked; text: RentPad.linking ? "Open the browser again" : "Connect"; onClicked: RentPad.connectAccount() }
+            Btn { size: 15; visible: RentPad.linked; text: "Disconnect"; onClicked: RentPad.disconnectAccount() }
+        }
+    }
+    Setting {
         name: "PlayStation account"
         about: page.confirmOut ? "Sign out on this PC? You’ll need to sign in again to play." : page.signedIn ? "Signed in. It’s kept on this PC only and never sent to RentPad." : "Not signed in"
         Row {

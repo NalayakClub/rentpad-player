@@ -9,10 +9,12 @@ Item {
     property string lastConsole: "PS5-Home"
     property var calls: []
     property string screen
+    property var connectingPage: null
     property bool overGame: false
     function showMainView() { calls.push("main"); }
     function showPSNTokenDialog(u, e) { calls.push("signin"); }
     function showControls() { calls.push("controls"); }
+    function showBookings() { calls.push("bookings"); }
     function showPlayerSettings() { calls.push("settings"); }
     function showSettingsDialog() { calls.push("advanced"); }
     function showPcCheck() { calls.push("check"); }

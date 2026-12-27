@@ -25,6 +25,8 @@
     <file>controls/TextField.qml</file>
     <file>rp/qmldir</file>
     <file>rp/Backdrop.qml</file>
+    <file>rp/BookingRow.qml</file>
+    <file>rp/Bookings.qml</file>
     <file>rp/Btn.qml</file>
     <file>rp/Connecting.qml</file>
     <file>rp/Controls.qml</file>
@@ -38,6 +40,7 @@
     <file>rp/Logo.qml</file>
     <file>rp/Mark.qml</file>
     <file>rp/Page.qml</file>
+    <file>rp/Pair.qml</file>
     <file>rp/PcCheck.qml</file>
     <file>rp/PadCap.qml</file>
     <file>rp/PromptKeys.qml</file>

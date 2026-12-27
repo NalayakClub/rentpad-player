@@ -55,7 +55,7 @@ FocusScope {
         Chiaki.window.setOverlayInteractionActive(takesInput);
         Chiaki.window.requestOverlayUpdate();
     }
-    onPlayingChanged: if (playing) { intro.restart(); hint.restart(); }
+    onPlayingChanged: if (playing) { intro.restart(); hint.restart(); RentPad.playingOn(root.lastConsole); }
     onClockShownChanged: Chiaki.window.requestOverlayUpdate()
     onHintShownChanged: Chiaki.window.requestOverlayUpdate()
     onKeysShownChanged: Chiaki.window.requestOverlayUpdate()
@@ -152,6 +152,8 @@ FocusScope {
     Connections {
         target: RentPad
         function onMinutesLeft(minutes) { game.warned = minutes; warnTimer.restart(); }
+        // The next hour was opened from rentpad.in without stopping
+        function onBookingChanged() { if (game.playing) { RentPad.playingOn(root.lastConsole); intro.restart(); } }
         function onTick() { if (game.clockShown) Chiaki.window.requestOverlayUpdate(); }
     }
 
