@@ -146,10 +146,6 @@ FocusScope {
         function onSticksChanged() { if (game.dialsShown) Chiaki.window.requestOverlayUpdate(); }
     }
     Connections {
-        target: RentPad.hints
-        function onPromptsChanged() { Chiaki.window.requestOverlayUpdate(); }
-    }
-    Connections {
         target: RentPad
         function onMinutesLeft(minutes) { game.warned = minutes; warnTimer.restart(); }
         // The next hour was opened from rentpad.in without stopping

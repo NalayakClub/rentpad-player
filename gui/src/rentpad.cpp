@@ -488,6 +488,12 @@ void RentPad::openBooking(const QString &id)
 	}
 }
 
+// "10:00 PM", like the website, even on a PC set to a 24-hour clock.
+static QString Clock12(const QDateTime &when)
+{
+	return QLocale::c().toString(when.time(), QStringLiteral("h:mm AP"));
+}
+
 QVariantList RentPad::Bookings() const
 {
 	const QLocale locale;
@@ -504,7 +510,7 @@ QVariantList RentPad::Bookings() const
 			{ QStringLiteral("game"), b.game },
 			{ QStringLiteral("host"), b.host },
 			{ QStringLiteral("day"), days <= 0 ? tr("Today") : days == 1 ? tr("Tomorrow") : locale.toString(start.date(), QStringLiteral("ddd d MMM")) },
-			{ QStringLiteral("time"), locale.toString(start.time(), QLocale::ShortFormat) + QStringLiteral(" \u2013 ") + locale.toString(end.time(), QLocale::ShortFormat) },
+			{ QStringLiteral("time"), Clock12(start) + QStringLiteral(" \u2013 ") + Clock12(end) },
 			{ QStringLiteral("live"), b.start_ms <= Now() },
 			{ QStringLiteral("current"), b.id == booking.id },
 		});
@@ -537,11 +543,7 @@ QString RentPad::TimeRange() const
 {
 	if(!HasBooking())
 		return {};
-	const QLocale locale;
-	const auto at = [&locale](qint64 ms) {
-		return locale.toString(QDateTime::fromMSecsSinceEpoch(ms).time(), QLocale::ShortFormat);
-	};
-	return at(booking.start_ms) + QStringLiteral(" \u2013 ") + at(booking.end_ms);
+	return Clock12(QDateTime::fromMSecsSinceEpoch(booking.start_ms)) + QStringLiteral(" \u2013 ") + Clock12(QDateTime::fromMSecsSinceEpoch(booking.end_ms));
 }
 
 QString RentPad::Phase() const

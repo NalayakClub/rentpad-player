@@ -14,7 +14,9 @@ Item {
     readonly property double pictureW: mode === ChiakiWindow.VideoMode.Stretch ? width : wide === (mode === ChiakiWindow.VideoMode.Zoom) ? width : height * shape
     readonly property double pictureH: mode === ChiakiWindow.VideoMode.Stretch ? height : wide === (mode === ChiakiWindow.VideoMode.Zoom) ? width / shape : height
 
-    function first(action) { const k = RentPad.keys.find((e) => e.set === keySet && e.action === action); return k && k.inputs.length ? k.inputs[0] : ""; }
+    // Asking the app for its keys makes the whole list again, so it's done once
+    readonly property var firstKeys: { const out = {}; for (const e of RentPad.keys) if (e.set === keySet && e.inputs.length) out[e.action] = e.inputs[0]; return out; }
+    function first(action) { return firstKeys[action] || ""; }
     function four(side) {
         const all = ["_up", "_left", "_down", "_right"].map((d) => first(side + d));
         return all.every((k) => k.length === 1) ? all.join("") : "";
@@ -25,19 +27,26 @@ Item {
         return ({ "Caps Lock": "Caps", "Backspace": "Bksp", "Page Up": "PgUp", "Page Down": "PgDn", "Insert": "Ins", "Delete": "Del" })[first(button)] || first(button);
     }
 
+    // The caps stay and only move or change their letter: making new ones each time takes longer than the game has
+    readonly property var prompts: RentPad.hints.prompts
+    readonly property var nothing: ({ button: "", x: 0, y: 0, size: 0 })
+    property int caps: 0
+    onPromptsChanged: if (prompts.length > caps) caps = prompts.length
+
     Repeater {
-        model: RentPad.hints.prompts
+        model: keysOver.caps
         Rectangle {
             id: cap
-            required property var modelData
-            readonly property string key: keysOver.keyFor(modelData.button)
+            required property int index
+            readonly property var spot: keysOver.prompts[index] || keysOver.nothing
+            readonly property string key: spot.button === "" ? "" : keysOver.keyFor(spot.button)
             readonly property bool mouse: /click$|^Mouse$/.test(key)
-            readonly property double tall: Math.max(20, modelData.size * keysOver.pictureH * 1.16)
+            readonly property double tall: Math.max(20, spot.size * keysOver.pictureH * 1.16)
             visible: key !== ""
             height: Math.round(tall)
             width: Math.round(mouse ? tall : Math.max(tall, label.implicitWidth + tall * 0.44))
-            x: Math.round((keysOver.width - keysOver.pictureW) / 2 + modelData.x * keysOver.pictureW - width / 2)
-            y: Math.round((keysOver.height - keysOver.pictureH) / 2 + modelData.y * keysOver.pictureH - height / 2)
+            x: Math.round((keysOver.width - keysOver.pictureW) / 2 + spot.x * keysOver.pictureW - width / 2)
+            y: Math.round((keysOver.height - keysOver.pictureH) / 2 + spot.y * keysOver.pictureH - height / 2)
             radius: tall * 0.26
             color: Theme.pink
             border.width: Math.max(1, Math.round(tall * 0.06))

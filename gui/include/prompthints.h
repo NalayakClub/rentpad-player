@@ -22,7 +22,8 @@ class PromptHints : public QObject
 	Q_PROPERTY(bool wanted READ Wanted WRITE SetWanted NOTIFY wantedChanged)
 	// The game screen turns this on while keys go to the game
 	Q_PROPERTY(bool active READ Active WRITE SetActive NOTIFY activeChanged)
-	// [{ button, x, y, size }], as parts of the picture's width, height and height
+	// [{ button, x, y, size }], as parts of the picture's width, height and height. One that goes leaves
+	// its place empty (button ""), so the others keep theirs and nothing has to be made again.
 	Q_PROPERTY(QVariantList prompts READ Prompts NOTIFY promptsChanged)
 	Q_PROPERTY(double pictureShape READ PictureShape NOTIFY promptsChanged) // width / height
 
@@ -61,6 +62,7 @@ private:
 	std::atomic<qint64> last_ms { 0 };
 	std::atomic<int> gap_ms { 0 }; // the time from one read to the next
 	std::atomic<int> least_gap_ms { 0 };
+	std::atomic<int> same_reads { 0 }; // how many reads in a row found just what's shown
 	QElapsedTimer clock;
 	QThreadPool worker;
 	QVariantList shown;

@@ -453,8 +453,9 @@ private:
     int quick_render_skip_next = 0;
     // The part of the window that Qt Quick has drawn something in, in its own units. Only the render
     // thread uses these. The second one is for what is drawn next.
-    QRectF quick_area;
-    QRectF quick_area_next;
+    // Where the menus or the pieces over the game are; none of them touch each other
+    QList<QRectF> quick_areas;
+    QList<QRectF> quick_areas_next;
     int slow_menu_frames = 0;
     void noteMenuFrame(qint64 took_us);
     QAtomicInteger<int> update_pending = 0;
@@ -481,6 +482,8 @@ private:
     qint64 swapchain_start_failure_first_us = 0;
     QAtomicInteger<int> buffered_timer_fired = 0;
     qint64 last_update_us = 0;
+    qint64 last_picture_us = 0;
+    QTimer *over_game_timer = nullptr;
     qint64 last_input_us = 0;
     qint64 last_press_us = 0; // a click, a key or coming to the front, not just moving the mouse
     qint64 next_buffered_update_us = 0;

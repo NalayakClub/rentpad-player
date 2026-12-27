@@ -61,6 +61,7 @@ extern "C" {
 #include <windows.h>
 #endif
 #include <QtGlobal>
+#include <vector>
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
@@ -3087,6 +3088,7 @@ void QmlMainWindow::presentFrame(ChiakiFfmpegFrame frame, int32_t frames_lost, q
 
     if (!frame.frame)
         return;
+    last_picture_us = present_entry_us;
 
     if (bypass_frame_queue) {
         {
@@ -5426,6 +5428,13 @@ renderer_backend_ready:
             setCursor(Qt::BlankCursor);
     });
 
+    over_game_timer = new QTimer(this);
+    over_game_timer->setSingleShot(true);
+    over_game_timer->setTimerType(Qt::PreciseTimer);
+    connect(over_game_timer, &QTimer::timeout, this, [this]() {
+        if (quick_need_sync.loadRelaxed() != 0 || quick_need_render.loadRelaxed() != 0)
+            scheduleUpdate(true, UpdateRequestReason::Unknown);
+    });
     connect(quick_render, &QQuickRenderControl::sceneChanged, this, [this]() {
         armQuickNeedSync("sceneChanged");
         scheduleUpdate(render_backend != RenderBackend::OpenGL, UpdateRequestReason::SceneChanged);
@@ -5592,6 +5601,18 @@ void QmlMainWindow::scheduleUpdate(bool force, UpdateRequestReason reason)
             const qint64 since_us = now_us - last_update_us;
             menu_frame_timer->start(static_cast<int>(qBound(qint64(0), (interval_us - since_us) / 1000, qint64(100))));
         }
+        return;
+    }
+
+    // Something small over the game changed, such as a key on one of its buttons. The game's next
+    // picture is a few milliseconds away and takes it along, so the game isn't drawn twice for it.
+    // The timer is for when no picture comes after all.
+    if (render_backend != RenderBackend::OpenGL && over_game_timer && has_video &&
+        (reason == UpdateRequestReason::SceneChanged || reason == UpdateRequestReason::RenderRequested) &&
+        stream_session_active.loadAcquire() != 0 && overlay_interaction_active.loadAcquire() == 0 &&
+        static_cast<qint64>(chiaki_time_now_monotonic_us()) - last_picture_us < 60000) {
+        if (!over_game_timer->isActive())
+            over_game_timer->start(50);
         return;
     }
 
@@ -6374,15 +6395,29 @@ void QmlMainWindow::updateSwapchain()
 }
 
 // Where this item and the ones in it draw anything. The GUI thread has to be waiting.
-static void addDrawnArea(const QQuickItem *item, QRectF *area)
+// Pieces far apart stay apart, so a key in each corner of the game doesn't make one big area out of
+// the whole screen. Pieces close together become one: none may overlap, or they'd be blended twice.
+static void addDrawnAreas(const QQuickItem *item, const QRectF &window, QList<QRectF> *areas)
 {
     if (!item->isVisible() || item->opacity() <= 0.0)
         return;
-    if (item->flags().testFlag(QQuickItem::ItemHasContents))
-        *area |= item->mapRectToScene(item->boundingRect());
+    if (item->flags().testFlag(QQuickItem::ItemHasContents)) {
+        QRectF area = item->mapRectToScene(item->boundingRect()) & window;
+        if (!area.isEmpty()) {
+            for (qsizetype i = 0; i < areas->size();) {
+                if (areas->at(i).adjusted(-12, -12, 12, 12).intersects(area)) {
+                    area |= areas->takeAt(i);
+                    i = 0; // it grew, so it may touch an earlier one now
+                } else {
+                    i++;
+                }
+            }
+            areas->append(area);
+        }
+    }
     const QList<QQuickItem *> children = item->childItems();
     for (const QQuickItem *child : children)
-        addDrawnArea(child, area);
+        addDrawnAreas(child, window, areas);
 }
 
 void QmlMainWindow::sync()
@@ -6409,14 +6444,14 @@ void QmlMainWindow::sync()
     const bool changed = quick_render->sync();
     quick_need_render.storeRelaxed(changed ? 1 : 0);
     // The menus fill the window anyway, so this only matters over the game
-    quick_area_next = QRectF(QPointF(), QSizeF(quick_window->size()));
-    if (stream_session_active.loadAcquire() != 0) {
-        QRectF drawn;
-        addDrawnArea(quick_window->contentItem(), &drawn);
-        quick_area_next &= drawn;
-    }
+    const QRectF whole_window(QPointF(), QSizeF(quick_window->size()));
+    quick_areas_next.clear();
+    if (stream_session_active.loadAcquire() != 0)
+        addDrawnAreas(quick_window->contentItem(), whole_window, &quick_areas_next);
+    else
+        quick_areas_next.append(whole_window);
     if (!changed)
-        quick_area = quick_area_next;
+        quick_areas = quick_areas_next;
     const qint64 sync_quick_render_end_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
     if (sync_quick_render_end_us >= sync_quick_render_begin_us) {
         const qint64 sync_quick_render_us = sync_quick_render_end_us - sync_quick_render_begin_us;
@@ -7135,7 +7170,7 @@ void QmlMainWindow::render()
                 const qint64 quick_render_call_begin_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
                 clearQuickOpenGLTarget(quick_fbo);
                 quick_render->render();
-                quick_area = quick_area_next;
+                quick_areas = quick_areas_next;
                 const qint64 quick_render_call_after_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
                 if (quick_render_call_after_us >= quick_render_call_begin_us)
                     logQuickRenderStats(quick_render_call_after_us, quick_render_call_after_us - quick_render_call_begin_us);
@@ -7571,6 +7606,7 @@ void QmlMainWindow::render()
         .parts = &overlay_part,
         .num_parts = 1,
     };
+    std::vector<struct pl_overlay_part> overlay_parts; // one for each piece over the game
     target_frame.overlays = &overlay;
     target_frame.num_overlays = 1;
     if(target_prim)
@@ -7626,7 +7662,7 @@ void QmlMainWindow::render()
                 if (render_backend == RenderBackend::OpenGL)
                     clearQuickOpenGLTarget(quick_fbo);
                 quick_render->render();
-                quick_area = quick_area_next;
+                quick_areas = quick_areas_next;
                 const qint64 quick_render_call_after_us = static_cast<qint64>(chiaki_time_now_monotonic_us());
                 if (quick_render_call_after_us >= quick_render_call_begin_us)
                     logQuickRenderStats(quick_render_call_after_us, quick_render_call_after_us - quick_render_call_begin_us);
@@ -7647,21 +7683,28 @@ void QmlMainWindow::render()
     if (stream_active && has_video && quick_window->width() > 0 && quick_window->height() > 0) {
         const double scale_x = static_cast<double>(swapchain_size.width()) / quick_window->width();
         const double scale_y = static_cast<double>(swapchain_size.height()) / quick_window->height();
-        const QRect drawn = quick_area.isEmpty() ? QRect()
-            : QRectF(quick_area.x() * scale_x, quick_area.y() * scale_y, quick_area.width() * scale_x, quick_area.height() * scale_y)
+        for (const QRectF &area : std::as_const(quick_areas)) {
+            const QRect drawn = QRectF(area.x() * scale_x, area.y() * scale_y, area.width() * scale_x, area.height() * scale_y)
                 .toAlignedRect().adjusted(-4, -4, 4, 4).intersected(QRect(QPoint(), swapchain_size));
-        if (drawn.isEmpty()) {
+            if (drawn.isEmpty())
+                continue;
+            const float left = static_cast<float>(drawn.x()), top = static_cast<float>(drawn.y());
+            const float right = left + drawn.width(), bottom = top + drawn.height();
+            struct pl_overlay_part part = {};
+            part.dst = {left, top, right, bottom};
+            part.src = part.dst;
+            if (render_backend == RenderBackend::OpenGL) {
+                part.src.y0 = static_cast<float>(swapchain_size.height()) - top;
+                part.src.y1 = static_cast<float>(swapchain_size.height()) - bottom;
+            }
+            overlay_parts.push_back(part);
+        }
+        if (overlay_parts.empty()) {
             target_frame.overlays = nullptr;
             target_frame.num_overlays = 0;
         } else {
-            const float left = static_cast<float>(drawn.x()), top = static_cast<float>(drawn.y());
-            const float right = left + drawn.width(), bottom = top + drawn.height();
-            overlay_part.dst = {left, top, right, bottom};
-            overlay_part.src = overlay_part.dst;
-            if (render_backend == RenderBackend::OpenGL) {
-                overlay_part.src.y0 = static_cast<float>(swapchain_size.height()) - top;
-                overlay_part.src.y1 = static_cast<float>(swapchain_size.height()) - bottom;
-            }
+            overlay.parts = overlay_parts.data();
+            overlay.num_parts = static_cast<int>(overlay_parts.size());
         }
     }
 
